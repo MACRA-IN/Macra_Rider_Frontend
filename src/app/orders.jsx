@@ -1,0 +1,376 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Header,
+  LoadingIndicator,
+  ResponsiveContainer,
+} from '@/components/ui';
+import { Palette } from '@/constants/colors';
+import { Radius } from '@/constants/radius';
+import { Spacing } from '@/constants/spacing';
+import { Typography } from '@/constants/typography';
+import { mockCompletedAssignments } from '@/services/mockData';
+import { OrdersService } from '@/services/ordersService';
+
+const TABS = [
+  { id: 'assigned', label: 'Assigned', count: '2 orders' },
+  { id: 'accepted', label: 'Accepted', count: '0 orders' },
+  { id: 'ongoing', label: 'Ongoing', count: '0 orders' },
+  { id: 'completed', label: 'Completed', count: '6 orders' },
+];
+
+export default function OrdersScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams();
+
+  const [activeTab, setActiveTab] = useState(params.tab || 'assigned');
+  const [assignments, setAssignments] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (params.tab) {
+      setActiveTab(params.tab);
+    }
+  }, [params.tab]);
+
+  const loadData = async () => {
+    setLoading(true);
+    const data = await OrdersService.getAssignments();
+    setAssignments(data);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const handleAcceptAssignment = async (assignmentId) => {
+    await OrdersService.acceptAssignment(assignmentId);
+    router.push({
+      pathname: '/order-details',
+      params: { assignmentId },
+    });
+  };
+
+  const activeAssignment = assignments[0];
+
+  return (
+    <ResponsiveContainer
+      scrollable={true}
+      header={
+        <Header
+          stage="05 / 12 · RIDER JOURNEY"
+          title="Orders"
+          subtitle="8 orders today, grouped into 4 kitchen assignments. 1 assignment needs your attention."
+        />
+      }>
+      <View style={styles.content}>
+        {/* Horizontal Filter Tabs */}
+        <View style={styles.tabsContainer}>
+          {TABS.map((tab) => {
+            const isSelected = activeTab === tab.id;
+            return (
+              <Pressable
+                key={tab.id}
+                onPress={() => setActiveTab(tab.id)}
+                style={[styles.tabButton, isSelected && styles.tabButtonActive]}>
+                <Text style={[styles.tabLabel, isSelected && styles.tabLabelActive]}>
+                  {tab.label}
+                </Text>
+                <Text style={[styles.tabCount, isSelected && styles.tabCountActive]}>
+                  {tab.count}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {loading ? (
+          <LoadingIndicator message="Loading orders..." />
+        ) : activeTab === 'completed' ? (
+          /* Completed Orders List */
+          <View style={styles.completedSection}>
+            <Text style={styles.countExplainer}>6 delivered orders · 3 kitchen assignments</Text>
+            {mockCompletedAssignments.map((comp) => (
+              <Card key={comp.id} variant="flat" padding="md" style={styles.completedCard}>
+                <View style={styles.completedTopRow}>
+                  <Text style={styles.completedId}>{comp.id}</Text>
+                  <Badge label="DELIVERED" variant="completed" size="sm" />
+                </View>
+                <Text style={[styles.completedKitchen, Typography.bodyBold]}>{comp.kitchen}</Text>
+                <Text style={[styles.completedMeta, Typography.caption]}>
+                  {comp.ordersCount} orders · {comp.orderIds.join(', ')} · Completed {comp.completedAt}
+                </Text>
+                <Text style={styles.completedEarnings}>+₹{comp.earnings} earned</Text>
+              </Card>
+            ))}
+          </View>
+        ) : activeTab === 'assigned' && activeAssignment ? (
+          /* Assigned Batched Kitchen Card */
+          <View>
+            <Text style={styles.countExplainer}>2 assigned orders · 1 kitchen assignment</Text>
+
+            <Card variant="highlighted" padding="lg" style={styles.assignmentCard}>
+              <View style={styles.cardHeaderRow}>
+                <Text style={styles.assignmentTag}>{activeAssignment.assignmentNumber}</Text>
+                <Badge label="ASSIGNED" variant="assigned" size="sm" />
+              </View>
+
+              <Text style={[styles.kitchenName, Typography.h2]}>
+                {activeAssignment.kitchen.name}
+              </Text>
+              <Text style={[styles.kitchenAddress, Typography.caption]}>
+                📍 {activeAssignment.kitchen.location}
+              </Text>
+
+              <View style={styles.assignmentDetailsBadgeRow}>
+                <Text style={styles.detailsBadge}>2 orders · 2 stops</Text>
+                <Text style={styles.detailsBadge}>Pickup by {activeAssignment.pickupDeadline}</Text>
+              </View>
+
+              <View style={styles.divider} />
+
+              {/* Individual Orders Detail within this Assignment */}
+              <View style={styles.ordersListBlock}>
+                {activeAssignment.orders.map((ord) => (
+                  <View key={ord.id} style={styles.orderCardItem}>
+                    <View style={styles.orderTopRow}>
+                      <View style={styles.orderIdBadge}>
+                        <Text style={styles.orderIdText}>{ord.orderNumber}</Text>
+                      </View>
+                      <Badge label="ASSIGNED" variant="assigned" size="sm" />
+                    </View>
+
+                    <View style={styles.customerRow}>
+                      <View style={styles.customerAvatar}>
+                        <Text style={styles.customerAvatarText}>{ord.customer.initials}</Text>
+                      </View>
+                      <View style={styles.customerInfoCol}>
+                        <Text style={[styles.customerName, Typography.bodyBold]}>
+                          {ord.customer.name}
+                        </Text>
+                        <Text style={styles.orderMetaText}>
+                          {ord.items.length} items · ₹{ord.payment.amount} · Paid online
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                ))}
+              </View>
+
+              <Button
+                title="Accept assignment · 2 orders"
+                onPress={() => handleAcceptAssignment(activeAssignment.id)}
+                size="lg"
+                fullWidth
+              />
+
+              <Text style={styles.groupGuidance}>Accept once. Collect both orders together.</Text>
+            </Card>
+          </View>
+        ) : (
+          <EmptyState
+            title={`No ${activeTab} orders`}
+            description="You have no orders currently in this tab status."
+          />
+        )}
+      </View>
+    </ResponsiveContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: {
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.massive,
+  },
+  tabsContainer: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: Spacing.md,
+  },
+  tabButton: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: Radius.md,
+    backgroundColor: Palette.white,
+    borderWidth: 1,
+    borderColor: Palette.line,
+    alignItems: 'center',
+  },
+  tabButtonActive: {
+    borderColor: Palette.primary,
+    backgroundColor: Palette.pastelPetal,
+  },
+  tabLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Palette.ink,
+  },
+  tabLabelActive: {
+    color: Palette.primary,
+  },
+  tabCount: {
+    fontSize: 10,
+    color: Palette.muted,
+    marginTop: 1,
+  },
+  tabCountActive: {
+    color: Palette.primary,
+    fontWeight: '700',
+  },
+  countExplainer: {
+    ...Typography.caption,
+    color: Palette.muted,
+    marginBottom: Spacing.sm,
+  },
+  assignmentCard: {
+    marginBottom: Spacing.xl,
+  },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  assignmentTag: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: Palette.primary,
+    letterSpacing: 0.6,
+  },
+  kitchenName: {
+    color: Palette.ink,
+  },
+  kitchenAddress: {
+    color: Palette.muted,
+    marginTop: 2,
+  },
+  assignmentDetailsBadgeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  detailsBadge: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Palette.ink,
+    backgroundColor: '#F3F6F4',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.sm,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: Palette.line,
+    marginVertical: Spacing.md,
+  },
+  ordersListBlock: {
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  orderCardItem: {
+    backgroundColor: '#FAFCFA',
+    borderRadius: Radius.md,
+    padding: Spacing.sm,
+    borderWidth: 1,
+    borderColor: Palette.line,
+  },
+  orderTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  orderIdBadge: {
+    backgroundColor: Palette.white,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Palette.line,
+  },
+  orderIdText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Palette.ink,
+  },
+  customerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  customerAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Palette.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  customerAvatarText: {
+    color: Palette.white,
+    fontWeight: '700',
+    fontSize: 12,
+  },
+  customerInfoCol: {
+    flex: 1,
+  },
+  customerName: {
+    color: Palette.ink,
+    fontSize: 14,
+  },
+  orderMetaText: {
+    ...Typography.caption,
+    color: Palette.muted,
+    marginTop: 1,
+  },
+  groupGuidance: {
+    ...Typography.caption,
+    color: Palette.muted,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  completedSection: {
+    gap: Spacing.sm,
+  },
+  completedCard: {
+    marginBottom: Spacing.xs,
+  },
+  completedTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  completedId: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Palette.muted,
+  },
+  completedKitchen: {
+    color: Palette.ink,
+  },
+  completedMeta: {
+    color: Palette.muted,
+    marginTop: 2,
+  },
+  completedEarnings: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Palette.primary,
+    marginTop: 4,
+  },
+});
