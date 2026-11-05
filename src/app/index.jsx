@@ -37,17 +37,8 @@ export default function DashboardScreen() {
   const currentRider = rider || mockRider;
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      if (!hasSeenSplash) {
-        router.replace('/splash');
-      } else {
-        router.replace('/login');
-      }
-      return;
-    }
-
     loadAssignment();
-  }, [isAuthenticated, hasSeenSplash]);
+  }, []);
 
   const loadAssignment = async () => {
     setLoading(true);
@@ -62,7 +53,7 @@ export default function DashboardScreen() {
     setTimeout(() => setStatusToast(''), 2500);
   };
 
-  if (!isAuthenticated || loading) {
+  if (loading) {
     return (
       <ResponsiveContainer>
         <LoadingIndicator message="Initializing Rider Session..." fullScreen />

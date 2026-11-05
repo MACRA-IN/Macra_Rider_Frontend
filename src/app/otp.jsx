@@ -44,6 +44,7 @@ export default function OtpScreen() {
   };
 
   const handleVerify = async (codeToVerify) => {
+    if (loading) return;
     const finalCode = (codeToVerify || otpValue).trim();
     if (finalCode.length < 6) {
       setError('Please enter all 6 digits of your OTP');
