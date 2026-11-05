@@ -7,11 +7,11 @@ export const DEMO_OTP = '482916';
 const AuthContext = createContext(undefined);
 
 export function AuthProvider({ children }) {
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
-  const [rider, setRider] = useState(mockRider);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [rider, setRider] = useState(null);
   const [phoneNumber, setPhoneNumber] = useState('9876543210');
   const [countryCode, setCountryCode] = useState('+91');
-  const [hasSeenSplash, setHasSeenSplash] = useState(true);
+  const [hasSeenSplash, setHasSeenSplash] = useState(false);
 
   const setPhone = (phone, code = '+91') => {
     setPhoneNumber(phone);
@@ -63,6 +63,7 @@ export function AuthProvider({ children }) {
   const logout = () => {
     setIsAuthenticated(false);
     setRider(null);
+    setHasSeenSplash(false);
   };
 
   return (

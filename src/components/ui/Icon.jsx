@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 /**
  * High-definition Vector Icons matching Figma (Macra Rider)
@@ -19,12 +19,53 @@ export function Icon({
     );
   }
 
-  // Cross-platform vector fallback
+  // Cross-platform vector fallback for native devices
   return (
     <View style={[styles.container, { width: size, height: size }, style]}>
-      <WebSvgIcon name={name} size={size} color={color} />
+      <Text style={{ fontSize: size * 0.85, color, textAlign: 'center', lineHeight: size }}>
+        {getNativeIconGlyph(name)}
+      </Text>
     </View>
   );
+}
+
+function getNativeIconGlyph(name) {
+  switch (name) {
+    case 'home':
+    case 'grid':
+      return '⊞';
+    case 'orders':
+    case 'package':
+      return '📦';
+    case 'route':
+    case 'navigation':
+    case 'map-pin':
+      return '📍';
+    case 'profile':
+    case 'user':
+      return '👤';
+    case 'chat':
+    case 'message':
+      return '💬';
+    case 'bell':
+      return '🔔';
+    case 'phone':
+      return '📞';
+    case 'power':
+      return '⏻';
+    case 'chevron-right':
+      return '›';
+    case 'arrow-left':
+      return '‹';
+    case 'clock':
+      return '🕒';
+    case 'star':
+      return '★';
+    case 'check':
+      return '✓';
+    default:
+      return '•';
+  }
 }
 
 function WebSvgIcon({ name, size, color }) {

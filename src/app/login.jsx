@@ -64,6 +64,8 @@ export default function LoginScreen() {
           stage="02 / 12 · RIDER SIGN IN"
           title="macra"
           subtitle="RIDER PARTNER ACCESS"
+          showBack
+          onBack={() => router.replace('/splash')}
         />
       }>
       <View style={styles.content}>
