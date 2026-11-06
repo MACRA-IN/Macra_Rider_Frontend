@@ -26,16 +26,12 @@ function RootNavigator() {
     SplashScreen.hideAsync().catch(() => {});
   }, []);
 
-  // When not authenticated:
+  // When not authenticated, always direct to the first landing page:
   if (!isAuthenticated) {
     if (pathname === '/splash' || pathname === '/login' || pathname === '/otp') {
       return <Slot />;
     }
-    // Any other route requires landing / login first
-    if (!hasSeenSplash) {
-      return <Redirect href="/splash" />;
-    }
-    return <Redirect href="/login" />;
+    return <Redirect href="/splash" />;
   }
 
   // When authenticated, if user is on splash or login, redirect to Home:

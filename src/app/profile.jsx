@@ -37,28 +37,29 @@ export default function ProfileScreen() {
   const handleConfirmLogout = () => {
     setShowLogoutModal(false);
     logout();
-    router.replace('/login');
+    router.replace('/splash');
   };
 
   return (
-    <ResponsiveContainer
-      scrollable={true}
-      header={
-        <Header
-          stage="12 / 12 · RIDER JOURNEY"
-          title="Your profile"
-          subtitle="A-072 completed at 12:56 PM · Both orders delivered. You’re ready for what’s next."
-          rightAction={
-            <Badge
-              label="VERIFIED RIDER"
-              variant="accepted"
-              dot
-              size="sm"
-            />
-          }
-        />
-      }>
-      <View style={styles.content}>
+    <View style={styles.rootWrapper}>
+      <ResponsiveContainer
+        scrollable={true}
+        header={
+          <Header
+            stage="12 / 12 · RIDER JOURNEY"
+            title="Your profile"
+            subtitle="A-072 completed at 12:56 PM · Both orders delivered. You’re ready for what’s next."
+            rightAction={
+              <Badge
+                label="VERIFIED RIDER"
+                variant="accepted"
+                dot
+                size="sm"
+              />
+            }
+          />
+        }>
+        <View style={styles.content}>
         {/* Profile Card Header from Figma */}
         <Card variant="highlighted" padding="lg" style={styles.profileCard}>
           <View style={styles.profileRow}>
@@ -233,41 +234,55 @@ export default function ProfileScreen() {
           <Text style={styles.versionText}>Macra Rider · v1.0.0</Text>
         </View>
       </View>
-
-      {/* Logout Confirmation Modal */}
-      <Modal visible={showLogoutModal} transparent animationType="fade">
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalIconBox}>
-              <Icon name="power" size={24} color={Palette.redError} />
-            </View>
-
-            <Text style={[styles.modalTitle, Typography.h2]}>Log out of Rider?</Text>
-            <Text style={styles.modalDescription}>
-              Are you sure you want to end your session? Your status will be set to offline and active shift paused.
-            </Text>
-
-            <View style={styles.modalButtons}>
-              <Button
-                title="Log out"
-                variant="primary"
-                size="lg"
-                fullWidth
-                onPress={handleConfirmLogout}
-                style={{ backgroundColor: Palette.redError }}
-              />
-              <Button
-                title="Cancel"
-                variant="outline"
-                size="lg"
-                fullWidth
-                onPress={() => setShowLogoutModal(false)}
-              />
-            </View>
-          </View>
-        </View>
-      </Modal>
     </ResponsiveContainer>
+
+    {/* Logout Confirmation Modal */}
+    <Modal
+      visible={showLogoutModal}
+      transparent={true}
+      animationType="fade"
+      statusBarTranslucent={true}
+      onRequestClose={() => setShowLogoutModal(false)}>
+      <Pressable
+        style={styles.modalBackdrop}
+        onPress={() => setShowLogoutModal(false)}>
+        <Pressable
+          style={styles.modalCard}
+          onPress={(e) => {
+            if (Platform.OS === 'web') {
+              e?.stopPropagation?.();
+            }
+          }}>
+          <View style={styles.modalIconBox}>
+            <Icon name="power" size={24} color={Palette.redError} />
+          </View>
+
+          <Text style={[styles.modalTitle, Typography.h2]}>Log out of Rider?</Text>
+          <Text style={styles.modalDescription}>
+            Are you sure you want to end your session? Your status will be set to offline and active shift paused.
+          </Text>
+
+          <View style={styles.modalButtons}>
+            <Button
+              title="Log out"
+              variant="primary"
+              size="lg"
+              fullWidth
+              onPress={handleConfirmLogout}
+              style={{ backgroundColor: Palette.redError }}
+            />
+            <Button
+              title="Cancel"
+              variant="outline"
+              size="lg"
+              fullWidth
+              onPress={() => setShowLogoutModal(false)}
+            />
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  </View>
   );
 }
 
@@ -491,12 +506,35 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: Spacing.sm,
   },
+  rootWrapper: {
+    flex: 1,
+  },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(23, 25, 28, 0.65)',
+    backgroundColor: 'rgba(23, 25, 28, 0.72)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.xl,
+    ...Platform.select({
+      web: {
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        width: '100vw',
+        height: '100vh',
+        zIndex: 999999,
+        cursor: 'default',
+      },
+      default: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+      },
+    }),
   },
   modalCard: {
     width: '100%',
