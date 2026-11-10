@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   Linking,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -47,6 +48,21 @@ export default function OrderDetailsScreen() {
     });
   };
 
+  const handleOpenKitchenLocation = () => {
+    if (!assignment?.kitchen) return;
+    const { name, address, location } = assignment.kitchen;
+    const destinationQuery = encodeURIComponent(`${name}, ${address || location || '12th Main Road, Indiranagar, Bengaluru'}`);
+    const mapUrl = `https://www.google.com/maps/search/?api=1&query=${destinationQuery}`;
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.open(mapUrl, '_blank');
+    } else {
+      Linking.openURL(mapUrl).catch(() => {
+        alert(`Opening navigation to ${name}: ${address || location}`);
+      });
+    }
+  };
+
   if (loading || !assignment) {
     return (
       <ResponsiveContainer>
@@ -84,9 +100,21 @@ export default function OrderDetailsScreen() {
           <Text style={[styles.kitchenTitle, Typography.h2]}>
             {assignment.kitchen.name}
           </Text>
-          <Text style={[styles.kitchenAddress, Typography.bodyMedium]}>
-            📍 {assignment.kitchen.address}
-          </Text>
+          <Pressable
+            onPress={handleOpenKitchenLocation}
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.kitchenLocationPressable,
+              pressed && styles.kitchenLocationPressed,
+            ]}
+            accessibilityRole="link"
+            accessibilityLabel={`Open location of ${assignment.kitchen.name} on map`}>
+            <Icon name="map-pin" size={15} color={Palette.primary} />
+            <Text style={[styles.kitchenAddress, Typography.bodyMedium]}>
+              {assignment.kitchen.address}
+            </Text>
+            <Text style={styles.openMapPill}>Open map ↗</Text>
+          </Pressable>
 
           <View style={styles.kitchenMetaRow}>
             <Pressable onPress={handleCallKitchen} style={styles.phoneActionRow}>
@@ -202,10 +230,35 @@ const styles = StyleSheet.create({
   kitchenTitle: {
     color: Palette.ink,
   },
-  kitchenAddress: {
-    color: Palette.muted,
+  kitchenLocationPressable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     marginTop: 4,
-    lineHeight: 20,
+    alignSelf: 'flex-start',
+    paddingVertical: 2,
+    paddingHorizontal: 4,
+    borderRadius: Radius.xs,
+  },
+  kitchenLocationPressed: {
+    opacity: 0.7,
+    backgroundColor: Palette.pastelPetal,
+  },
+  kitchenAddress: {
+    color: Palette.ink,
+    fontWeight: '500',
+    textDecorationLine: 'underline',
+    flex: 1,
+  },
+  openMapPill: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Palette.primary,
+    backgroundColor: Palette.pastelPetal,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radius.xs,
+    marginLeft: 4,
   },
   kitchenMetaRow: {
     marginTop: 8,

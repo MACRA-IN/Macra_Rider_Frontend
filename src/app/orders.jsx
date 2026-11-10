@@ -1,6 +1,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
+  Linking,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -13,6 +15,7 @@ import {
   Card,
   EmptyState,
   Header,
+  Icon,
   LoadingIndicator,
   ResponsiveContainer,
 } from '@/components/ui';
@@ -61,6 +64,21 @@ export default function OrdersScreen() {
       pathname: '/order-details',
       params: { assignmentId },
     });
+  };
+
+  const handleOpenKitchenLocation = () => {
+    if (!activeAssignment?.kitchen) return;
+    const { name, address, location } = activeAssignment.kitchen;
+    const destinationQuery = encodeURIComponent(`${name}, ${address || location || '12th Main Road, Indiranagar, Bengaluru'}`);
+    const mapUrl = `https://www.google.com/maps/search/?api=1&query=${destinationQuery}`;
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.open(mapUrl, '_blank');
+    } else {
+      Linking.openURL(mapUrl).catch(() => {
+        alert(`Opening navigation to ${name}: ${location}`);
+      });
+    }
   };
 
   const activeAssignment = assignments[0];
@@ -130,9 +148,21 @@ export default function OrdersScreen() {
               <Text style={[styles.kitchenName, Typography.h2]}>
                 {activeAssignment.kitchen.name}
               </Text>
-              <Text style={[styles.kitchenAddress, Typography.caption]}>
-                📍 {activeAssignment.kitchen.location}
-              </Text>
+              <Pressable
+                onPress={handleOpenKitchenLocation}
+                hitSlop={8}
+                style={({ pressed }) => [
+                  styles.kitchenLocationPressable,
+                  pressed && styles.kitchenLocationPressed,
+                ]}
+                accessibilityRole="link"
+                accessibilityLabel={`Open location of ${activeAssignment.kitchen.name} on map`}>
+                <Icon name="map-pin" size={15} color={Palette.primary} />
+                <Text style={[styles.kitchenAddress, Typography.caption]}>
+                  {activeAssignment.kitchen.location}
+                </Text>
+                <Text style={styles.openMapPill}>Open map ↗</Text>
+              </Pressable>
 
               <View style={styles.assignmentDetailsBadgeRow}>
                 <Text style={styles.detailsBadge}>2 orders · 2 stops</Text>
@@ -255,9 +285,34 @@ const styles = StyleSheet.create({
   kitchenName: {
     color: Palette.ink,
   },
+  kitchenLocationPressable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+    alignSelf: 'flex-start',
+    paddingVertical: 2,
+    paddingHorizontal: 4,
+    borderRadius: Radius.xs,
+  },
+  kitchenLocationPressed: {
+    opacity: 0.7,
+    backgroundColor: Palette.pastelPetal,
+  },
   kitchenAddress: {
-    color: Palette.muted,
-    marginTop: 2,
+    color: Palette.ink,
+    fontWeight: '500',
+    textDecorationLine: 'underline',
+  },
+  openMapPill: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Palette.primary,
+    backgroundColor: Palette.pastelPetal,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radius.xs,
+    marginLeft: 4,
   },
   assignmentDetailsBadgeRow: {
     flexDirection: 'row',
