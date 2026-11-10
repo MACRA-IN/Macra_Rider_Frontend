@@ -48,17 +48,17 @@ export default function OrderDetailsScreen() {
     });
   };
 
+  const kitchenMapUrl = assignment?.kitchen
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${assignment.kitchen.name}, ${assignment.kitchen.address || assignment.kitchen.location || '12th Main Road, Indiranagar, Bengaluru'}`)}`
+    : '#';
+
   const handleOpenKitchenLocation = () => {
     if (!assignment?.kitchen) return;
-    const { name, address, location } = assignment.kitchen;
-    const destinationQuery = encodeURIComponent(`${name}, ${address || location || '12th Main Road, Indiranagar, Bengaluru'}`);
-    const mapUrl = `https://www.google.com/maps/search/?api=1&query=${destinationQuery}`;
-
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.open(mapUrl, '_blank');
+      window.open(kitchenMapUrl, '_blank');
     } else {
-      Linking.openURL(mapUrl).catch(() => {
-        alert(`Opening navigation to ${name}: ${address || location}`);
+      Linking.openURL(kitchenMapUrl).catch(() => {
+        alert(`Opening navigation to ${assignment.kitchen.name}: ${assignment.kitchen.address || assignment.kitchen.location}`);
       });
     }
   };
@@ -101,19 +101,25 @@ export default function OrderDetailsScreen() {
             {assignment.kitchen.name}
           </Text>
           <Pressable
+            href={kitchenMapUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            accessibilityRole="link"
+            role="link"
             onPress={handleOpenKitchenLocation}
             hitSlop={8}
             style={({ pressed }) => [
               styles.kitchenLocationPressable,
               pressed && styles.kitchenLocationPressed,
             ]}
-            accessibilityRole="link"
             accessibilityLabel={`Open location of ${assignment.kitchen.name} on map`}>
             <Icon name="map-pin" size={15} color={Palette.primary} />
             <Text style={[styles.kitchenAddress, Typography.bodyMedium]}>
               {assignment.kitchen.address}
             </Text>
-            <Text style={styles.openMapPill}>Open map ↗</Text>
+            <View style={styles.arrowButton}>
+              <Text style={styles.arrowIcon}>↗</Text>
+            </View>
           </Pressable>
 
           <View style={styles.kitchenMetaRow}>
@@ -250,15 +256,20 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
     flex: 1,
   },
-  openMapPill: {
-    fontSize: 10,
+  arrowButton: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: Palette.pastelPetal,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 6,
+  },
+  arrowIcon: {
+    fontSize: 12,
     fontWeight: '700',
     color: Palette.primary,
-    backgroundColor: Palette.pastelPetal,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: Radius.xs,
-    marginLeft: 4,
+    lineHeight: 14,
   },
   kitchenMetaRow: {
     marginTop: 8,
