@@ -47,7 +47,7 @@ export default function OtpScreen() {
     if (loading) return;
     const finalCode = (codeToVerify || otpValue).trim();
     if (finalCode.length < 6) {
-      setError('Please enter all 6 digits of your verification code');
+      setError('Please enter all 6 digits of your OTP');
       return;
     }
 
@@ -59,7 +59,7 @@ export default function OtpScreen() {
     if (res.success) {
       router.replace('/');
     } else {
-      setError(res.error || 'Code did not match. Please verify all 6 digits and try again.');
+      setError(res.error || 'That code doesn’t match. Check all 6 digits and try again.');
     }
   };
 
@@ -89,8 +89,9 @@ export default function OtpScreen() {
       scrollable={true}
       header={
         <Header
-          title="Verify mobile number"
-          subtitle="One-time security verification"
+          stage="03 / 12 · RIDER SIGN IN"
+          title="macra"
+          subtitle="RIDER PARTNER ACCESS"
           showBack
           onBack={() => {
             if (router.canGoBack && router.canGoBack()) {
@@ -103,12 +104,13 @@ export default function OtpScreen() {
       }>
       <View style={styles.content}>
         <View style={styles.headerBlock}>
-          <Text style={[styles.formTitle, Typography.h1]}>Enter verification code</Text>
+          <Text style={[styles.formTitle, Typography.display]}>Verify your number.</Text>
           <Text style={[styles.formDescription, Typography.body]}>
-            Sent to {formattedMobile}.
+            Enter the 6-digit code sent to your mobile. This keeps your Rider account secure.
           </Text>
 
           <View style={styles.numberRow}>
+            <Text style={styles.numberText}>{formattedMobile}</Text>
             <Pressable
               onPress={() => {
                 if (router.canGoBack && router.canGoBack()) {
@@ -117,20 +119,20 @@ export default function OtpScreen() {
                   router.replace('/login');
                 }
               }}>
-              <Text style={styles.changeAction}>Change number</Text>
+              <Text style={styles.changeAction}>Change</Text>
             </Pressable>
           </View>
         </View>
 
         <Card variant="flat" padding="lg" style={styles.formCard}>
           <View style={styles.cardHeaderRow}>
-            <Text style={[styles.codeLabel, Typography.label]}>6-digit code</Text>
+            <Text style={[styles.codeLabel, Typography.label]}>Verification code</Text>
             <Pressable onPress={handleAutoFillDemo}>
-              <Badge label={`Fill demo: ${demoOtp}`} variant="accepted" size="sm" />
+              <Badge label={`TAP TO FILL DEMO: ${demoOtp}`} variant="accepted" size="sm" />
             </Pressable>
           </View>
 
-          {/* Upgraded Visual OTP Input */}
+          {/* Upgraded 6-Digit Visual OTP Input */}
           <OtpInput
             value={otpValue}
             onChange={handleOtpChange}
@@ -145,7 +147,7 @@ export default function OtpScreen() {
             <Text style={styles.errorText}>{error}</Text>
           ) : (
             <View style={styles.helperRow}>
-              <Text style={styles.expiryHelper}>Code is valid for 5 minutes</Text>
+              <Text style={styles.expiryHelper}>Your code is valid for 5 minutes.</Text>
               {otpValue.length > 0 && (
                 <Pressable onPress={handleClear}>
                   <Text style={styles.clearText}>Clear</Text>
@@ -167,31 +169,31 @@ export default function OtpScreen() {
 
           {/* Resend Action */}
           <View style={styles.resendRow}>
-            <Text style={styles.resendPrompt}>Didn’t receive a code?</Text>
+            <Text style={styles.resendPrompt}>Didn’t receive it?</Text>
             {resendCountdown > 0 ? (
               <Text style={styles.resendTimer}>
                 Resend in 00:{resendCountdown < 10 ? `0${resendCountdown}` : resendCountdown}
               </Text>
             ) : (
               <Pressable onPress={handleResend}>
-                <Text style={styles.resendLink}>Resend code</Text>
+                <Text style={styles.resendLink}>Resend OTP</Text>
               </Pressable>
             )}
           </View>
         </Card>
 
-        {/* Security Guidance */}
+        {/* Security Guidance from Figma */}
         <Card variant="flat" padding="md" style={styles.guidanceCard}>
-          <Text style={styles.guidanceHeading}>Keep your account secure</Text>
+          <Text style={styles.guidanceHeading}>Never share this sign-in code.</Text>
           <Text style={styles.guidanceText}>
-            Never share your verification code with anyone. Macra support will never ask for this code.
+            Macra support will never ask you for your one-time verification password.
           </Text>
         </Card>
 
         <View style={styles.supportRow}>
-          <Text style={styles.securityLabel}>Authorized access for Macra delivery partners</Text>
-          <Pressable onPress={() => alert('Rider Support: 080 4123 8920')}>
-            <Text style={styles.supportLink}>Need help? Contact partner support</Text>
+          <Text style={styles.securityLabel}>🔒 Secure access for Macra delivery partners</Text>
+          <Pressable onPress={() => alert('Rider Support: Call 080 4123 8920')}>
+            <Text style={styles.supportLink}>Need help? Contact Rider support</Text>
           </Pressable>
         </View>
       </View>
@@ -202,7 +204,7 @@ export default function OtpScreen() {
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.lg,
+    paddingTop: Spacing.sm,
     paddingBottom: Spacing.xxl,
   },
   headerBlock: {
@@ -217,34 +219,40 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   numberRow: {
-    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: Spacing.sm,
+  },
+  numberText: {
+    ...Typography.bodyBold,
+    color: Palette.ink,
   },
   changeAction: {
-    fontSize: 13,
-    color: Palette.accent,
-    fontWeight: '500',
+    ...Typography.bodyBold,
+    color: Palette.primary,
+    textDecorationLine: 'underline',
   },
   formCard: {
     marginBottom: Spacing.lg,
   },
   cardHeaderRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    justifyContent: 'space-between',
+    marginBottom: Spacing.md,
   },
   codeLabel: {
-    color: Palette.inkSecondary,
-    fontSize: 13,
+    color: Palette.ink,
   },
   otpWrapper: {
-    marginVertical: 12,
+    marginVertical: 6,
   },
   helperRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 4,
+    marginTop: 6,
   },
   expiryHelper: {
     ...Typography.caption,
@@ -252,13 +260,15 @@ const styles = StyleSheet.create({
   },
   clearText: {
     ...Typography.caption,
-    color: Palette.accent,
-    fontWeight: '500',
+    color: Palette.redError,
+    fontWeight: '700',
   },
   errorText: {
     ...Typography.caption,
     color: Palette.redError,
-    marginTop: 4,
+    fontWeight: '700',
+    marginTop: 6,
+    textAlign: 'center',
   },
   ctaWrapper: {
     marginTop: Spacing.lg,
@@ -268,7 +278,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
-    marginTop: Spacing.lg,
+    marginTop: Spacing.md,
   },
   resendPrompt: {
     ...Typography.caption,
@@ -276,32 +286,32 @@ const styles = StyleSheet.create({
   },
   resendTimer: {
     ...Typography.caption,
-    color: Palette.slate500,
-    fontVariant: ['tabular-nums'],
+    color: Palette.ink,
+    fontWeight: '700',
   },
   resendLink: {
     ...Typography.caption,
-    color: Palette.accent,
-    fontWeight: '500',
+    color: Palette.primary,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
   guidanceCard: {
-    backgroundColor: Palette.slate50,
+    backgroundColor: '#F3F6F4',
     borderColor: Palette.line,
     marginBottom: Spacing.xl,
   },
   guidanceHeading: {
     ...Typography.label,
     color: Palette.ink,
-    marginBottom: 3,
+    marginBottom: 2,
   },
   guidanceText: {
     ...Typography.caption,
     color: Palette.muted,
-    lineHeight: 18,
   },
   supportRow: {
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
   securityLabel: {
     ...Typography.caption,
@@ -309,7 +319,8 @@ const styles = StyleSheet.create({
   },
   supportLink: {
     ...Typography.caption,
-    color: Palette.accent,
-    fontWeight: '500',
+    color: Palette.primary,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
 });

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -39,7 +38,7 @@ export const Input = React.forwardRef(function Input(
         {leftElement && <View style={styles.leftElement}>{leftElement}</View>}
         <TextInput
           ref={ref}
-          placeholderTextColor={Palette.slate400}
+          placeholderTextColor={Palette.muted}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           style={[styles.input, inputStyle]}
@@ -62,10 +61,10 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   label: {
-    color: Palette.inkSecondary,
+    color: Palette.ink,
     marginBottom: 6,
-    fontSize: 13,
-    fontWeight: '500',
+    fontSize: 14,
+    fontWeight: '600',
   },
   inputWrapper: {
     flexDirection: 'row',
@@ -74,40 +73,21 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Palette.line,
     borderRadius: Radius.md,
-    height: 44,
-    paddingHorizontal: 12,
-    ...Platform.select({
-      web: {
-        transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
-      },
-    }),
+    height: 52,
+    paddingHorizontal: 14,
   },
   inputWrapperFocused: {
-    borderColor: Palette.slate900,
-    ...Platform.select({
-      web: {
-        boxShadow: '0 0 0 3px rgba(15, 23, 42, 0.08)',
-      },
-    }),
+    borderColor: Palette.primary,
+    borderWidth: 1.5,
   },
   inputWrapperError: {
     borderColor: Palette.redError,
-    ...Platform.select({
-      web: {
-        boxShadow: '0 0 0 3px rgba(225, 29, 72, 0.12)',
-      },
-    }),
   },
   input: {
     flex: 1,
     color: Palette.ink,
-    fontSize: 14,
+    fontSize: 16,
     height: '100%',
-    ...Platform.select({
-      web: {
-        outlineStyle: 'none',
-      },
-    }),
   },
   leftElement: {
     marginRight: 8,
@@ -118,11 +98,10 @@ const styles = StyleSheet.create({
   errorText: {
     color: Palette.redError,
     marginTop: 4,
-    fontSize: 12,
   },
   helperText: {
     color: Palette.muted,
     marginTop: 4,
-    fontSize: 12,
   },
 });
+

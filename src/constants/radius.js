@@ -1,13 +1,12 @@
 /**
- * Macra Rider Radius Scale (Enterprise Unslop Math)
- * Nested math: inner = outer - padding.
- * Tags: 6px · Controls/Inputs/Buttons: 8-10px · Cards: 12-14px · Panels: 16px.
+ * Macra Rider Radius Scale from Figma Foundations:
+ * 8 small · 12 control · 16 card · 24 feature · 9999 pill
  */
 export const Radius = {
-  xs: 4,
-  sm: 6,
-  md: 8,
-  lg: 12,
-  xl: 16,
-  pill: 9999, // Reserved strictly for avatars and circle status dots
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 24,
+  pill: 9999,
 };
+

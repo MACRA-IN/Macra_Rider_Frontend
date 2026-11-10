@@ -1,81 +1,85 @@
 import { Palette } from './colors';
 
 /**
- * Macra Rider Typography (Enterprise Unslop Scale)
- * Legible, functional type hierarchy with weights between 400 and 600.
+ * Macra Rider Typography (Inter / System) from Figma Foundations:
+ * Display: 32 / 700
+ * Screen heading: 24 / 700
+ * Section title: 18 / 700
+ * Body copy: 16 / 400 (Line height 1.5)
+ * Labels & controls: 14 / 600
+ * Caption & metadata: 12 / 400
  */
 export const Typography = {
   display: {
-    fontSize: 28,
-    fontWeight: '600',
+    fontSize: 32,
+    fontWeight: '700',
     color: Palette.ink,
-    lineHeight: 34,
+    letterSpacing: -0.5,
+    lineHeight: 38,
   },
   h1: {
-    fontSize: 22,
-    fontWeight: '600',
+    fontSize: 28,
+    fontWeight: '700',
     color: Palette.ink,
-    lineHeight: 28,
+    letterSpacing: -0.4,
+    lineHeight: 34,
   },
   h2: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: Palette.ink,
+    letterSpacing: -0.3,
+    lineHeight: 30,
+  },
+  h3: {
     fontSize: 18,
+    fontWeight: '700',
+    color: Palette.ink,
+    letterSpacing: -0.2,
+    lineHeight: 24,
+  },
+  body: {
+    fontSize: 16,
+    fontWeight: '400',
+    color: Palette.ink,
+    lineHeight: 24,
+  },
+  bodyBold: {
+    fontSize: 16,
     fontWeight: '600',
     color: Palette.ink,
     lineHeight: 24,
   },
-  h3: {
+  bodyMedium: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '500',
     color: Palette.ink,
     lineHeight: 22,
   },
-  body: {
-    fontSize: 14,
-    fontWeight: '400',
-    color: Palette.ink,
-    lineHeight: 20,
-  },
-  bodyBold: {
+  label: {
     fontSize: 14,
     fontWeight: '600',
     color: Palette.ink,
     lineHeight: 20,
   },
-  bodyMedium: {
+  labelMuted: {
     fontSize: 14,
     fontWeight: '500',
-    color: Palette.ink,
-    lineHeight: 20,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: Palette.ink,
-    lineHeight: 18,
-  },
-  labelMuted: {
-    fontSize: 13,
-    fontWeight: '400',
     color: Palette.muted,
-    lineHeight: 18,
+    lineHeight: 20,
   },
   caption: {
     fontSize: 12,
     fontWeight: '400',
-    color: Palette.subtle,
-    lineHeight: 16,
+    color: Palette.muted,
+    lineHeight: 18,
   },
   captionSmall: {
     fontSize: 11,
-    fontWeight: '500',
-    color: Palette.subtle,
-    lineHeight: 14,
-  },
-  statNumber: {
-    fontSize: 24,
     fontWeight: '600',
-    color: Palette.ink,
-    lineHeight: 30,
-    fontVariant: ['tabular-nums'],
+    color: Palette.muted,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
   },
 };
+

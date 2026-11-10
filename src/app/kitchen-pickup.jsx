@@ -65,6 +65,7 @@ export default function KitchenPickupScreen() {
     setSubmitting(false);
 
     if (result.success) {
+      // Find the first picked order
       const firstPicked = result.assignment.orders.find((o) => o.bagChecked);
       router.replace({
         pathname: '/tracking',
@@ -86,6 +87,7 @@ export default function KitchenPickupScreen() {
     );
   }
 
+  // Point 6: Rider's choice to pick 1 or 2 orders
   const checkedOrders = assignment.orders.filter((o) => o.bagChecked);
   const checkedCount = checkedOrders.length;
   const canConfirm = checkedCount > 0;
@@ -95,11 +97,16 @@ export default function KitchenPickupScreen() {
       scrollable={true}
       header={
         <Header
-          title={hasArrived ? 'Confirm pickup' : 'To kitchen'}
+          stage={
+            hasArrived
+              ? '08 / 12 · RIDER JOURNEY'
+              : '07 / 12 · RIDER JOURNEY'
+          }
+          title={hasArrived ? 'Confirm pickup' : 'To the kitchen'}
           subtitle={
             hasArrived
-              ? `At ${assignment.kitchen.name} · Select orders ready to collect`
-              : `En route to ${assignment.kitchen.name} · ${assignment.orders.length} orders ready`
+              ? `At ${assignment.kitchen.name} · Select orders you wish to collect.`
+              : `A-072 · En route to ${assignment.kitchen.name} · ${assignment.orders.length} orders ready.`
           }
           showBack
           onBack={() => {
@@ -113,7 +120,7 @@ export default function KitchenPickupScreen() {
       }>
       <View style={styles.content}>
         {!hasArrived ? (
-          /* KITCHEN NAVIGATION */
+          /* SCREEN 07: KITCHEN NAVIGATION */
           <View>
             <MapView
               destination={assignment.kitchen.name}
@@ -124,10 +131,10 @@ export default function KitchenPickupScreen() {
               style={styles.mapSpacing}
             />
 
-            <Card variant="flat" padding="lg" style={styles.infoCard}>
+            <Card variant="highlighted" padding="lg" style={styles.infoCard}>
               <View style={styles.cardHeaderRow}>
-                <Text style={styles.stageTag}>A-072 · Pickup</Text>
-                <Badge label="Accepted" variant="accepted" size="sm" />
+                <Text style={styles.stageTag}>A-072 · PICKUP</Text>
+                <Badge label="ACCEPTED" variant="accepted" size="sm" />
               </View>
 
               <Text style={[styles.kitchenName, Typography.h2]}>
@@ -151,7 +158,7 @@ export default function KitchenPickupScreen() {
 
             <View style={styles.buttonStack}>
               <Button
-                title="Open in Maps"
+                title="Navigate to kitchen"
                 variant="outline"
                 size="lg"
                 onPress={handleOpenGps}
@@ -169,18 +176,18 @@ export default function KitchenPickupScreen() {
             </View>
 
             <Text style={styles.guidanceText}>
-              Use the courier entrance at the side counter.
+              Use the side entrance. Collect ready orders before leaving.
             </Text>
           </View>
         ) : (
-          /* PICKUP CONFIRMATION */
+          /* SCREEN 08: PICKUP CONFIRMATION (Rider's Choice of 1 or 2 orders) */
           <View>
             <Card variant="flat" padding="md" style={styles.arrivalBanner}>
               <Text style={[styles.arrivalKitchen, Typography.bodyBold]}>
                 {assignment.kitchen.name}
               </Text>
               <Text style={[styles.arrivalTime, Typography.caption]}>
-                Arrived 12:32 PM · Orders ready at pickup counter
+                Arrived 12:32 PM · Orders ready for pickup
               </Text>
             </Card>
 
@@ -190,26 +197,28 @@ export default function KitchenPickupScreen() {
               </View>
             ) : null}
 
-            {/* Checklist of Orders */}
+            {/* Checklist of Orders - Rider can pick 1 or 2 */}
             <View style={styles.checklistSection}>
-              <Text style={styles.choiceHeading}>Select orders to collect</Text>
+              <Text style={styles.choiceHeading}>
+                SELECT ORDERS TO COLLECT (RIDER'S CHOICE):
+              </Text>
 
               {assignment.orders.map((ord) => (
                 <Card
                   key={ord.id}
-                  variant="flat"
+                  variant={ord.bagChecked ? 'highlighted' : 'flat'}
                   padding="md"
-                  style={[styles.orderCheckCard, ord.bagChecked && styles.orderCheckCardSelected]}>
+                  style={styles.orderCheckCard}>
                   <View style={styles.orderHeaderRow}>
                     <Text style={styles.orderIdText}>{ord.orderNumber}</Text>
-                    <Badge label="Ready" variant="accepted" size="sm" />
+                    <Badge label="READY" variant="accepted" size="sm" />
                   </View>
 
                   <Text style={[styles.customerName, Typography.bodyBold]}>
                     {ord.customer.name}
                   </Text>
                   <Text style={styles.orderSummaryText}>
-                    {ord.items.length} items · ₹{ord.payment.amount} · Online
+                    {ord.items.length} items · ₹{ord.payment.amount} · Paid online
                   </Text>
 
                   <View style={styles.itemsBox}>
@@ -228,10 +237,10 @@ export default function KitchenPickupScreen() {
                         styles.checkboxSquare,
                         ord.bagChecked && styles.checkboxSquareChecked,
                       ]}>
-                      {ord.bagChecked && <Icon name="check" size={14} color={Palette.white} />}
+                      {ord.bagChecked && <Text style={styles.checkmarkIcon}>✓</Text>}
                     </View>
-                    <Text style={[styles.checkboxLabel, ord.bagChecked && styles.checkboxLabelChecked]}>
-                      {ord.bagChecked ? 'Selected for this trip' : 'Tap to select this order'}
+                    <Text style={styles.checkboxLabel}>
+                      {ord.bagChecked ? 'Selected for pickup' : 'Tap to select this order'}
                     </Text>
                   </Pressable>
                 </Card>
@@ -241,22 +250,22 @@ export default function KitchenPickupScreen() {
             {/* Ready summary card */}
             <Card variant="flat" padding="md" style={styles.summaryCard}>
               <View style={styles.summaryTop}>
-                <Text style={[styles.summaryTitle, Typography.bodyBold]}>Selected for dispatch</Text>
+                <Text style={[styles.summaryTitle, Typography.bodyBold]}>Ready to head out?</Text>
                 <Badge
-                  label={`${checkedCount} of ${assignment.orders.length} orders`}
+                  label={`${checkedCount} of ${assignment.orders.length} selected`}
                   variant={checkedCount > 0 ? 'accepted' : 'assigned'}
                   size="sm"
                 />
               </View>
               <Text style={styles.summarySub}>
-                Confirm when ready to begin navigation to customer delivery stops.
+                You can pick 1 or 2 orders based on your preference and bag space.
               </Text>
 
               <View style={styles.ctaWrapper}>
                 <Button
                   title={
                     checkedCount === 0
-                      ? 'Select at least 1 order to proceed'
+                      ? 'Select at least 1 order to pick up'
                       : `Confirm pickup · ${checkedCount} order${checkedCount > 1 ? 's' : ''}`
                   }
                   disabled={!canConfirm}
@@ -269,7 +278,7 @@ export default function KitchenPickupScreen() {
             </Card>
 
             <Text style={styles.guidanceText}>
-              Ensure package tamper seals are intact before leaving the hub.
+              Collect selected sealed bags and secure them in your thermal carrier.
             </Text>
           </View>
         )}
@@ -281,7 +290,7 @@ export default function KitchenPickupScreen() {
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.md,
+    paddingTop: Spacing.sm,
     paddingBottom: Spacing.massive,
   },
   mapSpacing: {
@@ -294,20 +303,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: 6,
   },
   stageTag: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Palette.muted,
+    fontSize: 11,
+    fontWeight: '800',
+    color: Palette.primary,
+    letterSpacing: 0.6,
   },
   kitchenName: {
     color: Palette.ink,
-    marginBottom: 4,
   },
   kitchenAddress: {
     color: Palette.muted,
-    lineHeight: 20,
+    marginTop: 4,
   },
   etaBadgeRow: {
     flexDirection: 'row',
@@ -315,25 +324,22 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
   },
   metricPill: {
-    backgroundColor: Palette.slate100,
+    backgroundColor: '#F3F6F4',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: Radius.sm,
   },
   metricPillValue: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
     color: Palette.ink,
-    fontVariant: ['tabular-nums'],
   },
   metricPillLabel: {
     fontSize: 11,
     color: Palette.muted,
-    marginTop: 1,
   },
   buttonStack: {
-    gap: 10,
-    marginTop: Spacing.sm,
+    gap: Spacing.sm,
     marginBottom: Spacing.md,
   },
   guidanceText: {
@@ -343,42 +349,40 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   arrivalBanner: {
-    backgroundColor: Palette.slate50,
+    backgroundColor: Palette.pastelPetal,
+    borderColor: '#FFB8DC',
     marginBottom: Spacing.md,
   },
   arrivalKitchen: {
-    color: Palette.ink,
+    color: Palette.primary,
   },
   arrivalTime: {
-    color: Palette.muted,
+    color: Palette.ink,
     marginTop: 2,
   },
   errorBox: {
-    backgroundColor: Palette.redSoft,
-    borderColor: Palette.redError,
-    borderWidth: 1,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
+    backgroundColor: Palette.redBg,
+    padding: 10,
+    borderRadius: Radius.sm,
     marginBottom: Spacing.md,
   },
   errorText: {
+    ...Typography.caption,
     color: Palette.redError,
-    fontSize: 13,
+    fontWeight: '700',
   },
   checklistSection: {
+    gap: Spacing.md,
     marginBottom: Spacing.md,
   },
   choiceHeading: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 11,
+    fontWeight: '800',
     color: Palette.muted,
-    marginBottom: Spacing.sm,
+    letterSpacing: 0.8,
   },
   orderCheckCard: {
-    marginBottom: Spacing.sm,
-  },
-  orderCheckCardSelected: {
-    borderColor: Palette.slate900,
+    backgroundColor: Palette.white,
   },
   orderHeaderRow: {
     flexDirection: 'row',
@@ -387,10 +391,9 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   orderIdText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Palette.ink,
-    fontVariant: ['tabular-nums'],
+    fontSize: 12,
+    fontWeight: '800',
+    color: Palette.primary,
   },
   customerName: {
     color: Palette.ink,
@@ -401,55 +404,54 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   itemsBox: {
-    backgroundColor: Palette.slate50,
-    borderRadius: Radius.xs,
-    padding: 8,
-    marginVertical: 10,
-    gap: 2,
+    marginTop: 6,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: Palette.line,
   },
   itemLine: {
-    fontSize: 12,
-    color: Palette.slate700,
+    ...Typography.caption,
+    color: Palette.ink,
   },
   checkboxRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    marginTop: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     borderRadius: Radius.sm,
+    backgroundColor: '#FAFCFA',
     borderWidth: 1,
     borderColor: Palette.line,
-    backgroundColor: Palette.white,
-    marginTop: 4,
-    minHeight: 44,
   },
   checkboxRowChecked: {
-    backgroundColor: Palette.slate50,
-    borderColor: Palette.slate900,
+    backgroundColor: Palette.pastelPetal,
+    borderColor: '#FFB8DC',
   },
   checkboxSquare: {
-    width: 20,
-    height: 20,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    borderColor: Palette.slate400,
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: Palette.muted,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Palette.white,
   },
   checkboxSquareChecked: {
-    backgroundColor: Palette.slate900,
-    borderColor: Palette.slate900,
+    borderColor: Palette.primary,
+    backgroundColor: Palette.primary,
+  },
+  checkmarkIcon: {
+    color: Palette.white,
+    fontSize: 13,
+    fontWeight: '900',
   },
   checkboxLabel: {
     fontSize: 13,
-    color: Palette.muted,
-    fontWeight: '500',
-  },
-  checkboxLabelChecked: {
+    fontWeight: '700',
     color: Palette.ink,
-    fontWeight: '600',
   },
   summaryCard: {
     marginBottom: Spacing.md,
@@ -458,7 +460,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
   },
   summaryTitle: {
     color: Palette.ink,
@@ -466,6 +467,7 @@ const styles = StyleSheet.create({
   summarySub: {
     ...Typography.caption,
     color: Palette.muted,
+    marginTop: 4,
   },
   ctaWrapper: {
     marginTop: Spacing.md,

@@ -1,13 +1,13 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Icon } from '@/components/ui/Icon';
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
+import { Spacing } from '@/constants/spacing';
 
 export function MapView({
   destination = 'Green Table Kitchen',
-  district = 'Indiranagar',
+  district = 'INDIRANAGAR',
   etaMinutes = 6,
   distanceKm = 1.8,
   height = 200,
@@ -32,7 +32,7 @@ export function MapView({
           <Text style={styles.parkLabel}>Defence Colony Park</Text>
         </View>
 
-        {/* Route Path Polyline */}
+        {/* Route Path (Macra Neon Pink) */}
         <View style={styles.routePolyline} />
       </View>
 
@@ -42,13 +42,13 @@ export function MapView({
           <Text style={styles.districtText}>{district}</Text>
         </View>
         <View style={styles.scaleBadge}>
-          <Text style={styles.scaleText}>200 m · Schematic route</Text>
+          <Text style={styles.scaleText}>━━━━ 200 m · Schematic route</Text>
         </View>
       </View>
 
       {/* Rider Marker Pin */}
       <View style={styles.riderPin}>
-        <Icon name="navigation" size={14} color={Palette.white} />
+        <Text style={styles.riderPinIcon}>⚡</Text>
       </View>
 
       {/* Destination Marker Pin */}
@@ -66,7 +66,7 @@ export function MapView({
       {/* Bottom Route Summary Chip */}
       <View style={styles.bottomRouteChip}>
         <Text style={styles.routeChipText}>
-          {distanceKm} km via 12th Main · {etaMinutes} min away
+          {distanceKm} km via 12th Main • {etaMinutes} min
         </Text>
       </View>
     </View>
@@ -76,7 +76,7 @@ export function MapView({
 const styles = StyleSheet.create({
   mapContainer: {
     width: '100%',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F5F6F8',
     borderRadius: Radius.lg,
     overflow: 'hidden',
     position: 'relative',
@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 24,
-    backgroundColor: Palette.white,
+    backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     paddingHorizontal: 12,
   },
@@ -102,20 +102,20 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 24,
-    backgroundColor: Palette.white,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     paddingVertical: 12,
   },
   streetName: {
     fontSize: 9,
-    fontWeight: '600',
-    color: Palette.slate400,
+    fontWeight: '700',
+    color: '#8A9B93',
     letterSpacing: 0.5,
   },
   streetNameVertical: {
     fontSize: 8,
-    fontWeight: '600',
-    color: Palette.slate400,
+    fontWeight: '700',
+    color: '#8A9B93',
     transform: [{ rotate: '90deg' }],
   },
   parkBlock: {
@@ -124,25 +124,25 @@ const styles = StyleSheet.create({
     top: 16,
     width: 120,
     height: 60,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#EAECEF',
     borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: Palette.slate200,
+    borderColor: '#D8DCE0',
     padding: 6,
   },
   parkLabel: {
     fontSize: 9,
-    color: Palette.slate500,
-    fontWeight: '500',
+    color: Palette.muted,
+    fontWeight: '600',
   },
   routePolyline: {
     position: 'absolute',
     left: '20%',
     top: '46%',
     width: '55%',
-    height: 4,
-    backgroundColor: Palette.accent,
-    borderRadius: 2,
+    height: 5,
+    backgroundColor: Palette.primary,
+    borderRadius: 3,
   },
   topMapHeader: {
     position: 'absolute',
@@ -154,43 +154,44 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   districtBadge: {
-    backgroundColor: Palette.slate900,
+    backgroundColor: 'rgba(20, 45, 37, 0.85)',
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: Radius.xs,
+    borderRadius: Radius.sm,
   },
   districtText: {
     color: Palette.white,
     fontSize: 10,
-    fontWeight: '600',
-    letterSpacing: 0.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
   },
   scaleBadge: {
     backgroundColor: 'rgba(255, 255, 255, 0.9)',
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: Radius.xs,
-    borderWidth: 1,
-    borderColor: Palette.line,
+    borderRadius: Radius.sm,
   },
   scaleText: {
-    color: Palette.slate600,
+    color: Palette.muted,
     fontSize: 9,
-    fontWeight: '500',
-    fontVariant: ['tabular-nums'],
+    fontWeight: '600',
   },
   riderPin: {
     position: 'absolute',
     left: '18%',
     top: '38%',
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: Palette.slate900,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Palette.primary,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: Palette.white,
+  },
+  riderPinIcon: {
+    fontSize: 14,
+    color: Palette.white,
   },
   destinationPin: {
     position: 'absolute',
@@ -202,7 +203,7 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: 'rgba(225, 29, 72, 0.18)',
+    backgroundColor: 'rgba(0, 132, 81, 0.25)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -210,36 +211,36 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: Palette.accent,
+    backgroundColor: Palette.primary,
   },
   destBubble: {
-    backgroundColor: Palette.slate900,
+    backgroundColor: Palette.ink,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: Radius.xs,
+    borderRadius: Radius.sm,
     marginTop: 4,
     maxWidth: 130,
   },
   destBubbleText: {
     color: Palette.white,
     fontSize: 10,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   bottomRouteChip: {
     position: 'absolute',
     bottom: 8,
     alignSelf: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 4,
-    borderRadius: Radius.sm,
+    borderRadius: Radius.pill,
     borderWidth: 1,
     borderColor: Palette.line,
   },
   routeChipText: {
     fontSize: 11,
-    fontWeight: '500',
-    color: Palette.slate700,
-    fontVariant: ['tabular-nums'],
+    fontWeight: '700',
+    color: Palette.ink,
   },
 });
+

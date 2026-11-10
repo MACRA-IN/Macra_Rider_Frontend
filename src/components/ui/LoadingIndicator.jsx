@@ -10,7 +10,7 @@ export function LoadingIndicator({
 }) {
   return (
     <View style={[styles.container, fullScreen && styles.fullScreen]}>
-      <ActivityIndicator size="small" color={Palette.slate700} />
+      <ActivityIndicator size="large" color={Palette.primary} />
       {message && <Text style={[styles.message, Typography.caption]}>{message}</Text>}
     </View>
   );

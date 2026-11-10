@@ -50,6 +50,7 @@ export function OtpInput({
   };
 
   const digits = value.split('');
+  const activeIndex = Math.min(digits.length, length - 1);
 
   return (
     <Pressable
@@ -72,7 +73,7 @@ export function OtpInput({
         aria-label="One time verification code"
       />
 
-      {/* 6 Visual Digit Boxes with clean enterprise slate styling */}
+      {/* 6 Visual Digit Boxes matching Figma specifications */}
       <View style={styles.boxesRow}>
         {Array.from({ length }).map((_, index) => {
           const digit = digits[index] || '';
@@ -108,7 +109,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: 12,
+    marginVertical: 10,
     position: 'relative',
   },
   hiddenInput: {
@@ -129,13 +130,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     width: '100%',
-    maxWidth: 340,
+    maxWidth: 360,
   },
   digitBox: {
-    width: 44,
-    height: 48,
+    width: 48,
+    height: 56,
     borderRadius: Radius.md,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: Palette.line,
     backgroundColor: Palette.white,
     alignItems: 'center',
@@ -143,47 +144,47 @@ const styles = StyleSheet.create({
     ...Platform.select({
       web: {
         userSelect: 'none',
-        transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+        transition: 'all 0.15s ease-in-out',
       },
     }),
   },
   digitBoxFilled: {
-    borderColor: Palette.slate400,
+    borderColor: '#A7D4C1',
     backgroundColor: Palette.white,
   },
   digitBoxActive: {
-    borderColor: Palette.slate900,
-    borderWidth: 1.5,
-    backgroundColor: Palette.white,
+    borderColor: Palette.primary,
+    borderWidth: 2,
+    backgroundColor: '#F5FBF7',
     ...Platform.select({
       web: {
-        boxShadow: '0 0 0 3px rgba(15, 23, 42, 0.08)',
+        boxShadow: '0 0 0 3px rgba(0, 132, 81, 0.12)',
       },
     }),
   },
   digitBoxError: {
     borderColor: Palette.redError,
-    borderWidth: 1.5,
-    backgroundColor: Palette.redSoft,
+    borderWidth: 2,
+    backgroundColor: '#FEF2F2',
   },
   digitText: {
-    fontSize: 20,
-    fontWeight: '600',
+    fontSize: 24,
+    fontWeight: '700',
     color: Palette.ink,
-    fontVariant: ['tabular-nums'],
     includeFontPadding: false,
     textAlign: 'center',
   },
   cursorBar: {
     width: 2,
-    height: 20,
-    backgroundColor: Palette.accent,
+    height: 24,
+    backgroundColor: Palette.primary,
     borderRadius: 1,
   },
   placeholderDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: Palette.slate300,
+    backgroundColor: '#D1DDD6',
   },
 });
+

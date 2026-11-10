@@ -29,29 +29,26 @@ The official **Macra Rider Module** — a mobile-first, high-performance deliver
   - Quick-dial customer support and kitchen hotline.
 - **✅ Frictionless Delivery Verification**
   - One-tap handover confirmation without blocking rider flow.
-  - Clean delivery verification screen with instant shift return.
+  - Animated celebratory delivery completion screen with spring tick ripple effects.
 - **👤 Comprehensive Rider Profile**
   - Service zone, vehicle registration, emergency contact, and customer rating.
   - Complete daily delivery history log and secure logout confirmation.
 
 ---
 
-## 🎨 Enterprise Design Craft & Foundations
+## 🎨 Design System & Foundations
 
-The UI follows high-craft, enterprise-grade design principles based on disciplined utility, high outdoor glanceability, and zero friction for active delivery partners:
+The UI follows the official **Macra Design Foundations**:
 
 | Token | Value | Purpose |
 | :--- | :--- | :--- |
-| **Canvas** | `#F8FAFC` (Slate 50) | High-contrast neutral background minimizing eye strain |
-| **Surface** | `#FFFFFF` (Pure White) | Elevated card surfaces with 1px hairline borders |
-| **Ink (Primary)** | `#0F172A` (Slate 900) | Crisp, high-contrast readable typography |
-| **Ink (Secondary)**| `#475569` (Slate 600) | Section labels, supporting descriptors |
-| **Muted** | `#64748B` (Slate 500) | Secondary metadata, timestamps, subheadings |
-| **Line / Border** | `#E2E8F0` (Slate 200) | Clean 1px hairlines without harsh tinted edges |
-| **Accent** | `#E11D48` (Ruby 600) | Purposeful dispatch accent for active states & primary CTAs |
-| **Success** | `#10B981` (Emerald 500)| Online status, verified package handover, delivered orders |
-| **Radius Scale**| `4px (xs)` · `6px (sm)` · `8px (md)` · `12px (lg)` · `16px (xl)` | Strictly nested radius math; no arbitrary 9999px pills |
-| **Typography** | Capped weights (400-600) · Tabular numerals · Sentence case | Elimination of bold shouting headers and AI slop artifacts |
+| **Primary** | `#FF2B85` (Neon Pink) | Brand identity, primary CTAs, active switch states |
+| **Canvas** | `#FFFBFC` (Snow) | Clean, high-contrast application canvas |
+| **Pastel Petal** | `#FFCAE4` | Badge backgrounds, subtle borders, soft tints |
+| **Ink** | `#17191C` (Dark Charcoal) | High-contrast readable typography |
+| **Muted** | `#676E79` (Neutral Grey) | Secondary descriptions, timestamps, subheadings |
+| **Radius Scale**| `8px` · `12px` · `16px` · `24px` · `9999px` (Pill) | Consistent touch target geometry |
+| **Elevation** | Soft 0/4/16 shadows (6% tint) | Subtle depth without visual clutter |
 
 ---
 

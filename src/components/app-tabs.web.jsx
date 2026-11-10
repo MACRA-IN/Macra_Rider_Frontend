@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui';
 import { Palette } from '@/constants/colors';
 import { Layout } from '@/constants/layout';
+import { Shadows } from '@/constants/shadows';
 
 export default function AppTabs() {
   return (
@@ -42,16 +43,16 @@ export function TabButton({
   iconName,
   ...props
 }) {
-  const activeColor = Palette.accent;
-  const inactiveColor = Palette.slate500;
+  const activeColor = Palette.primary; // Neon Pink #FF2B85
+  const inactiveColor = Palette.muted; // Neutral Grey #676E79
   const currentColor = isFocused ? activeColor : inactiveColor;
 
   return (
     <Pressable {...props} style={styles.tabButton}>
-      <View style={styles.iconWrapper}>
-        <Icon name={iconName} size={20} color={currentColor} />
+      <View style={[styles.iconWrapper, isFocused && styles.iconWrapperActive]}>
+        <Icon name={iconName} size={22} color={currentColor} />
       </View>
-      <Text style={[styles.tabLabel, { color: currentColor, fontWeight: isFocused ? '600' : '400' }]}>
+      <Text style={[styles.tabLabel, { color: currentColor, fontWeight: isFocused ? '700' : '500' }]}>
         {children}
       </Text>
     </Pressable>
@@ -60,7 +61,7 @@ export function TabButton({
 
 export function CustomTabList(props) {
   const insets = useSafeAreaInsets();
-  const bottomPadding = Math.max(insets.bottom, 8);
+  const bottomPadding = Math.max(insets.bottom, 10);
 
   return (
     <View style={styles.tabBarWrapper}>
@@ -97,21 +98,25 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Palette.line,
     paddingTop: 8,
+    ...Shadows.card,
   },
   tabButton: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 4,
-    flex: 1,
   },
   iconWrapper: {
+    padding: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    height: 24,
+  },
+  iconWrapperActive: {
+    transform: [{ scale: 1.05 }],
   },
   tabLabel: {
     fontSize: 11,
     marginTop: 3,
-    letterSpacing: 0.1,
+    letterSpacing: -0.2,
   },
 });

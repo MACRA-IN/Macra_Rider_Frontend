@@ -7,10 +7,10 @@ export default function AppTabs() {
   return (
     <NativeTabs
       backgroundColor={Palette.white}
-      indicatorColor={Palette.accentSoft}
+      indicatorColor={Palette.pastelPetal}
       labelStyle={{
-        default: { color: Palette.slate500 },
-        selected: { color: Palette.accent },
+        default: { color: Palette.muted },
+        selected: { color: Palette.primary },
       }}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>

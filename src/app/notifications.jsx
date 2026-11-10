@@ -62,7 +62,7 @@ export default function NotificationsScreen() {
       header={
         <Header
           title="Notifications"
-          subtitle="Alerts and dispatch notices for your shift"
+          subtitle="Alerts and updates for your current shift."
           showBack
           onBack={() => {
             if (router.canGoBack && router.canGoBack()) {
@@ -72,7 +72,7 @@ export default function NotificationsScreen() {
             }
           }}
           rightAction={
-            <Pressable onPress={handleMarkAllRead} hitSlop={8}>
+            <Pressable onPress={handleMarkAllRead}>
               <Text style={styles.markAllReadText}>Mark all read</Text>
             </Pressable>
           }
@@ -80,47 +80,38 @@ export default function NotificationsScreen() {
       }>
       <View style={styles.content}>
         {loading ? (
-          <LoadingIndicator message="Loading notifications..." />
+          <LoadingIndicator message="Loading alerts..." />
         ) : notifications.length === 0 ? (
           <EmptyState
             title="All caught up"
-            description="You have no unread notifications or shift alerts."
-            icon="bell"
+            description="You have no notifications at this time."
+            icon="🔔"
           />
         ) : (
           <View style={styles.notifList}>
             {notifications.map((item) => (
               <Card
                 key={item.id}
-                variant="flat"
+                variant={item.read ? 'flat' : 'highlighted'}
                 padding="md"
-                style={[styles.notifCard, !item.read && styles.notifCardUnread]}
+                style={styles.notifCard}
                 onPress={() => handlePressNotification(item)}>
                 <View style={styles.notifTopRow}>
                   <View style={styles.iconTagRow}>
-                    <View style={styles.iconWrapper}>
-                      <Icon
-                        name={item.type === 'assignment' ? 'package' : 'bell'}
-                        size={15}
-                        color={item.read ? Palette.muted : Palette.accent}
-                      />
-                    </View>
-                    <Text style={styles.notifCategory}>
-                      {item.type === 'assignment' ? 'Assignment' : 'Shift notice'}
+                    <Icon
+                      name={item.category === 'assignment' ? 'package' : 'bell'}
+                      size={16}
+                      color={Palette.primary}
+                    />
+                    <Text style={[styles.notifTitle, Typography.bodyBold]}>
+                      {item.title}
                     </Text>
                   </View>
-                  <Text style={styles.notifTime}>{item.time}</Text>
+                  {!item.read && <View style={styles.unreadDot} />}
                 </View>
 
-                <Text style={[styles.notifTitle, Typography.bodyBold]}>{item.title}</Text>
-                <Text style={styles.notifBody}>{item.body}</Text>
-
-                {item.assignmentId ? (
-                  <View style={styles.actionRow}>
-                    <Text style={styles.actionLink}>View assignment details</Text>
-                    <Icon name="chevron-right" size={14} color={Palette.accent} />
-                  </View>
-                ) : null}
+                <Text style={styles.notifMessage}>{item.message}</Text>
+                <Text style={styles.notifTimestamp}>{item.timestamp}</Text>
               </Card>
             ))}
           </View>
@@ -133,74 +124,52 @@ export default function NotificationsScreen() {
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.md,
+    paddingTop: Spacing.sm,
     paddingBottom: Spacing.massive,
   },
   markAllReadText: {
-    fontSize: 13,
-    color: Palette.accent,
-    fontWeight: '500',
+    ...Typography.caption,
+    color: Palette.primary,
+    fontWeight: '700',
   },
   notifList: {
-    gap: 8,
+    gap: Spacing.sm,
   },
   notifCard: {
     marginBottom: Spacing.xs,
   },
-  notifCardUnread: {
-    borderColor: Palette.slate400,
-    backgroundColor: Palette.white,
-  },
   notifTopRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    justifyContent: 'space-between',
+    marginBottom: 4,
   },
   iconTagRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-  },
-  iconWrapper: {
-    width: 24,
-    height: 24,
-    borderRadius: Radius.xs,
-    backgroundColor: Palette.slate100,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  notifCategory: {
-    fontSize: 11,
-    color: Palette.muted,
-    fontWeight: '500',
-  },
-  notifTime: {
-    ...Typography.caption,
-    color: Palette.muted,
-    fontVariant: ['tabular-nums'],
+    gap: 8,
+    flex: 1,
   },
   notifTitle: {
     color: Palette.ink,
-    marginBottom: 2,
+    fontSize: 14,
   },
-  notifBody: {
+  unreadDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Palette.primary,
+  },
+  notifMessage: {
     ...Typography.caption,
-    color: Palette.slate700,
+    color: Palette.ink,
     lineHeight: 18,
+    marginTop: 2,
   },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: Palette.line,
-  },
-  actionLink: {
-    fontSize: 12,
-    color: Palette.accent,
-    fontWeight: '500',
+  notifTimestamp: {
+    ...Typography.captionSmall,
+    color: Palette.muted,
+    marginTop: 6,
   },
 });
+
