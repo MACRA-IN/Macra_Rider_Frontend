@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Linking,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -22,7 +23,6 @@ import {
 import { DeliverySuccessView } from '@/components/DeliverySuccessView';
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
-import { Shadows } from '@/constants/shadows';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { OrdersService } from '@/services/ordersService';
@@ -48,7 +48,6 @@ export default function TrackingScreen() {
     setAssignment(data);
 
     if (data && data.orders.length > 0) {
-      // Pick first non-delivered order
       const firstActive = data.orders.find((o) => o.status !== 'delivered');
       setSelectedOrderId(firstActive ? firstActive.id : data.orders[0].id);
     }
@@ -68,7 +67,6 @@ export default function TrackingScreen() {
     });
   };
 
-  // Point 7: Real checking and handover without requiring customer OTP
   const handleConfirmHandover = async () => {
     setSubmittingHandover(true);
 
@@ -84,26 +82,10 @@ export default function TrackingScreen() {
       setShowHandoverModal(false);
       setAssignment(result.assignment);
 
-      // Trigger delivery success state
       setSuccessCelebration({
         deliveredOrder: result.order,
         isBatchComplete: result.isBatchComplete,
       });
-    }
-  };
-
-  const handleContinueAfterSuccess = () => {
-    const isComplete = successCelebration?.isBatchComplete;
-    setSuccessCelebration(null);
-
-    if (isComplete) {
-      router.replace('/orders');
-    } else {
-      // Move to next non-delivered order (e.g. Rahul Mehta)
-      const nextOrder = assignment.orders.find((o) => o.status !== 'delivered');
-      if (nextOrder) {
-        setSelectedOrderId(nextOrder.id);
-      }
     }
   };
 
@@ -130,7 +112,6 @@ export default function TrackingScreen() {
   );
   const remainingCount = assignment.orders.filter((o) => o.status !== 'delivered').length;
 
-  // Next Page: Full-screen delivery confirmation screen with smooth animated tick mark
   if (successCelebration) {
     return (
       <DeliverySuccessView
@@ -145,15 +126,14 @@ export default function TrackingScreen() {
       scrollable={true}
       header={
         <Header
-          stage="09 / 12 · RIDER JOURNEY"
-          title="On your way"
-          subtitle={`Picked up at 12:34 PM · A-072 · ${remainingCount} customer deliveries remaining.`}
+          title="Active route"
+          subtitle={`Stop ${selectedOrder.stopSequence} of ${assignment.orders.length} · ${remainingCount} stop${remainingCount > 1 ? 's' : ''} remaining`}
           showBack
           onBack={handleBack}
         />
       }>
       <View style={styles.content}>
-        {/* Schematic Route Map from Figma */}
+        {/* Route Map */}
         <MapView
           destination={`${selectedOrder.customer.name.split(' ')[0]} · Stop ${selectedOrder.stopSequence}`}
           district="INDIRANAGAR"
@@ -164,15 +144,15 @@ export default function TrackingScreen() {
         />
 
         {/* Active Customer Stop Card */}
-        <Card variant="highlighted" padding="lg" style={styles.orderCard}>
+        <Card variant="flat" padding="lg" style={styles.orderCard}>
           <View style={styles.orderCardTopRow}>
             <View style={styles.stopPill}>
               <Text style={styles.stopPillText}>
-                {selectedOrder.orderNumber} · STOP {selectedOrder.stopSequence} OF {assignment.orders.length}
+                {selectedOrder.orderNumber} · Stop {selectedOrder.stopSequence} of {assignment.orders.length}
               </Text>
             </View>
             <Badge
-              label={selectedOrder.status === 'delivered' ? 'DELIVERED' : 'ONGOING'}
+              label={selectedOrder.status === 'delivered' ? 'Delivered' : 'En route'}
               variant={selectedOrder.status === 'delivered' ? 'completed' : 'ongoing'}
               size="sm"
             />
@@ -181,24 +161,27 @@ export default function TrackingScreen() {
           <Text style={[styles.customerName, Typography.h2]}>
             {selectedOrder.customer.name}
           </Text>
-          <Text style={[styles.customerAddress, Typography.bodyMedium]}>
-            📍 {selectedOrder.customer.address}
-          </Text>
+          <View style={styles.addressRow}>
+            <Icon name="map-pin" size={15} color={Palette.muted} />
+            <Text style={[styles.customerAddress, Typography.bodyMedium]}>
+              {selectedOrder.customer.address}
+            </Text>
+          </View>
 
           <View style={styles.etaBadgeRow}>
             <View style={styles.metricPill}>
               <Text style={styles.metricPillValue}>{selectedOrder.etaMinutes} min</Text>
-              <Text style={styles.metricPillLabel}>{selectedOrder.distanceKm} km remaining</Text>
+              <Text style={styles.metricPillLabel}>{selectedOrder.distanceKm} km away</Text>
             </View>
             <View style={styles.metricPill}>
               <Text style={styles.metricPillValue}>Due {selectedOrder.dueTime}</Text>
-              <Text style={styles.metricPillLabel}>Arrive 12:42 PM</Text>
+              <Text style={styles.metricPillLabel}>ETA 12:42 PM</Text>
             </View>
           </View>
 
           <View style={styles.divider} />
 
-          {/* Quick Contact Actions from Figma */}
+          {/* Quick Contact Actions */}
           <View style={styles.contactRow}>
             <Button
               title="Message"
@@ -214,7 +197,7 @@ export default function TrackingScreen() {
               style={{ flex: 1 }}
             />
             <Button
-              title="Call"
+              title="Call customer"
               variant="outline"
               size="sm"
               leftIcon={<Icon name="phone" size={16} color={Palette.ink} />}
@@ -225,7 +208,7 @@ export default function TrackingScreen() {
 
           <View style={styles.actionButtonsCol}>
             <Button
-              title="Navigate to customer"
+              title="Open turn-by-turn navigation"
               variant="outline"
               size="lg"
               fullWidth
@@ -246,8 +229,8 @@ export default function TrackingScreen() {
           </View>
         </Card>
 
-        {/* Next Stop Preview Card from Figma */}
-        {nextOrder && (
+        {/* Next Stop Preview Card */}
+        {nextOrder ? (
           <Card variant="flat" padding="md" style={styles.nextStopCard}>
             <View style={styles.nextStopHeader}>
               <View style={styles.nextStopSeqBadge}>
@@ -263,28 +246,28 @@ export default function TrackingScreen() {
               </View>
             </View>
           </Card>
-        )}
+        ) : null}
       </View>
 
-      {/* Point 7 MODAL: REAL HANDOVER & VERIFICATION (NO CUSTOMER OTP REQUIRED) */}
+      {/* MODAL: HANDOVER & VERIFICATION */}
       <Modal visible={showHandoverModal} transparent animationType="slide">
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
             <View style={styles.modalHeaderRow}>
-              <Text style={[styles.modalTitle, Typography.h2]}>Handover to Customer</Text>
+              <Text style={[styles.modalTitle, Typography.h2]}>Handover verification</Text>
               <Pressable onPress={() => setShowHandoverModal(false)} hitSlop={10}>
-                <Text style={styles.closeIcon}>✕</Text>
+                <Icon name="close" size={20} color={Palette.muted} />
               </Pressable>
             </View>
 
             <Text style={[styles.modalContext, Typography.caption]}>
-              At {selectedOrder.customer.name.split(' ')[0]}’s doorstep · Stop {selectedOrder.stopSequence} of {assignment.orders.length}
+              At doorstep · Stop {selectedOrder.stopSequence} of {assignment.orders.length}
             </Text>
 
             <Card variant="flat" padding="md" style={styles.modalOrderInfoCard}>
               <View style={styles.cardHeaderRow}>
                 <Text style={styles.modalOrderNumber}>{selectedOrder.orderNumber}</Text>
-                <Badge label="VERIFIED BAG" variant="accepted" size="sm" />
+                <Badge label="Sealed package" variant="accepted" size="sm" />
               </View>
               <Text style={[styles.modalCustName, Typography.h3]}>
                 {selectedOrder.customer.name}
@@ -296,7 +279,7 @@ export default function TrackingScreen() {
               <View style={styles.itemsSummary}>
                 {selectedOrder.items.map((item, idx) => (
                   <Text key={idx} style={styles.itemText}>
-                    ✓ {item.quantity} × {item.name}
+                    • {item.quantity} × {item.name}
                   </Text>
                 ))}
               </View>
@@ -304,14 +287,14 @@ export default function TrackingScreen() {
 
             <View style={styles.handoverCheckBlock}>
               <View style={styles.checkDoneRow}>
-                <Text style={styles.checkDoneGlyph}>✓</Text>
+                <Icon name="check" size={16} color={Palette.emerald700} />
                 <Text style={styles.checkDoneText}>
-                  Sealed thermal package verified. Hand over directly to customer.
+                  Thermal package verified. Hand over directly to recipient.
                 </Text>
               </View>
 
               <Button
-                title="Handover & Complete Delivery"
+                title="Confirm handover & complete"
                 onPress={handleConfirmHandover}
                 loading={submittingHandover}
                 size="lg"
@@ -320,8 +303,8 @@ export default function TrackingScreen() {
 
               <Text style={styles.modalGuidance}>
                 {nextOrder
-                  ? `Next: ${nextOrder.orderNumber} for ${nextOrder.customer.name.split(' ')[0]}.`
-                  : 'This is the final delivery in your shift assignment.'}
+                  ? `Next stop: ${nextOrder.orderNumber} for ${nextOrder.customer.name.split(' ')[0]}.`
+                  : 'This completes all deliveries for this assignment.'}
               </Text>
             </View>
           </View>
@@ -334,7 +317,7 @@ export default function TrackingScreen() {
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
+    paddingTop: Spacing.md,
     paddingBottom: Spacing.massive,
   },
   mapSpacing: {
@@ -350,23 +333,29 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   stopPill: {
-    backgroundColor: Palette.pastelPetal,
+    backgroundColor: Palette.slate100,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: Radius.sm,
   },
   stopPillText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: Palette.primary,
+    fontSize: 11,
+    fontWeight: '600',
+    color: Palette.slate700,
   },
   customerName: {
     color: Palette.ink,
   },
+  addressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+  },
   customerAddress: {
     color: Palette.muted,
-    marginTop: 4,
     lineHeight: 20,
+    flex: 1,
   },
   etaBadgeRow: {
     flexDirection: 'row',
@@ -374,19 +363,21 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
   },
   metricPill: {
-    backgroundColor: '#F3F6F4',
+    backgroundColor: Palette.slate100,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: Radius.sm,
   },
   metricPillValue: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     color: Palette.ink,
+    fontVariant: ['tabular-nums'],
   },
   metricPillLabel: {
     fontSize: 11,
     color: Palette.muted,
+    marginTop: 1,
   },
   divider: {
     height: 1,
@@ -395,48 +386,33 @@ const styles = StyleSheet.create({
   },
   contactRow: {
     flexDirection: 'row',
-    gap: Spacing.sm,
-    marginBottom: Spacing.md,
+    gap: 10,
+    marginBottom: 10,
   },
   actionButtonsCol: {
-    gap: Spacing.sm,
-  },
-  swipeDeliveryBlock: {
-    width: '100%',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 4,
-  },
-  verifyDetailsLink: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  verifyDetailsText: {
-    ...Typography.caption,
-    color: Palette.primary,
-    fontWeight: '700',
+    gap: 10,
   },
   nextStopCard: {
-    backgroundColor: Palette.white,
-    marginBottom: Spacing.xl,
+    marginBottom: Spacing.md,
+    backgroundColor: Palette.slate50,
   },
   nextStopHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
   },
   nextStopSeqBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: Palette.pastelPetal,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: Palette.slate200,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: 10,
   },
   nextStopSeqText: {
-    color: Palette.primary,
-    fontWeight: '800',
-    fontSize: 13,
+    fontSize: 12,
+    fontWeight: '600',
+    color: Palette.slate700,
   },
   nextStopTitleCol: {
     flex: 1,
@@ -447,20 +423,29 @@ const styles = StyleSheet.create({
   nextStopSub: {
     ...Typography.caption,
     color: Palette.muted,
-    marginTop: 2,
+    marginTop: 1,
   },
-  // Modal styles
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(23, 25, 28, 0.65)',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
     justifyContent: 'flex-end',
+    ...Platform.select({
+      web: {
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        zIndex: 999999,
+      },
+    }),
   },
   modalSheet: {
     backgroundColor: Palette.white,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
-    padding: Spacing.xl,
-    maxHeight: '90%',
+    padding: Spacing.lg,
+    maxHeight: '85%',
   },
   modalHeaderRow: {
     flexDirection: 'row',
@@ -470,18 +455,13 @@ const styles = StyleSheet.create({
   modalTitle: {
     color: Palette.ink,
   },
-  closeIcon: {
-    fontSize: 18,
-    color: Palette.muted,
-    padding: 4,
-  },
   modalContext: {
     color: Palette.muted,
-    marginTop: 4,
+    marginTop: 2,
     marginBottom: Spacing.md,
   },
   modalOrderInfoCard: {
-    backgroundColor: '#FAFCFA',
+    backgroundColor: Palette.slate50,
     marginBottom: Spacing.md,
   },
   cardHeaderRow: {
@@ -491,13 +471,14 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   modalOrderNumber: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: Palette.primary,
+    fontSize: 13,
+    fontWeight: '600',
+    color: Palette.ink,
+    fontVariant: ['tabular-nums'],
   },
   modalCustName: {
     color: Palette.ink,
-    marginTop: 2,
+    marginTop: 4,
   },
   modalAddress: {
     ...Typography.caption,
@@ -505,117 +486,44 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   modalPayment: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Palette.primary,
-    marginTop: 6,
+    ...Typography.caption,
+    color: Palette.slate700,
+    fontWeight: '500',
+    marginTop: 4,
   },
   itemsSummary: {
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: 1,
     borderTopColor: Palette.line,
+    gap: 2,
   },
   itemText: {
-    ...Typography.caption,
-    color: Palette.ink,
-    lineHeight: 18,
+    fontSize: 12,
+    color: Palette.slate700,
   },
   handoverCheckBlock: {
-    marginTop: Spacing.xs,
+    gap: 12,
   },
   checkDoneRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: Palette.pastelPetal,
-    padding: 12,
+    backgroundColor: Palette.emerald50,
+    borderWidth: 1,
+    borderColor: Palette.emerald200,
     borderRadius: Radius.md,
-    marginBottom: Spacing.md,
-  },
-  checkDoneGlyph: {
-    color: Palette.primary,
-    fontWeight: '900',
-    fontSize: 16,
+    padding: Spacing.sm,
   },
   checkDoneText: {
-    fontSize: 13,
-    color: Palette.ink,
+    fontSize: 12,
+    color: Palette.emerald700,
     flex: 1,
-    lineHeight: 18,
+    fontWeight: '500',
   },
   modalGuidance: {
     ...Typography.caption,
     color: Palette.muted,
     textAlign: 'center',
-    lineHeight: 18,
-    marginTop: 10,
-  },
-  // Success card
-  successCard: {
-    backgroundColor: Palette.white,
-    margin: Spacing.lg,
-    borderRadius: Radius.xl,
-    padding: Spacing.xl,
-    alignItems: 'center',
-    alignSelf: 'center',
-    width: '90%',
-    maxWidth: 420,
-    ...Shadows.card,
-  },
-  successCheckCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: Palette.pastelPetal,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.md,
-  },
-  successCheckGlyph: {
-    fontSize: 28,
-    color: Palette.primary,
-    fontWeight: '900',
-  },
-  successTitle: {
-    color: Palette.ink,
-    textAlign: 'center',
-  },
-  successHeadline: {
-    color: Palette.primary,
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  successDescription: {
-    ...Typography.bodyMedium,
-    color: Palette.muted,
-    textAlign: 'center',
-    marginTop: 4,
-    marginBottom: Spacing.lg,
-  },
-  successProgressBox: {
-    width: '100%',
-    backgroundColor: Palette.canvas,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-    alignItems: 'center',
-    marginBottom: Spacing.xl,
-    borderWidth: 1,
-    borderColor: Palette.line,
-  },
-  successStatus: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Palette.primary,
-  },
-  successProgressHeading: {
-    ...Typography.bodyBold,
-    color: Palette.ink,
-    marginTop: 4,
-  },
-  successRemaining: {
-    ...Typography.caption,
-    color: Palette.muted,
-    marginTop: 2,
   },
 });

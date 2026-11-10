@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 
+import { Icon } from '@/components/ui/Icon';
 import { Palette } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
@@ -31,30 +32,35 @@ export function Header({
     }
   };
 
+  // Filter out AI slop prototype indicators like "04 / 12 · RIDER JOURNEY"
+  const cleanStage = stage && !stage.includes('/ 12') && !stage.includes('RIDER JOURNEY') ? stage : null;
+
   return (
     <View style={styles.header}>
-      {stage && <Text style={styles.stageText}>{stage}</Text>}
+      {cleanStage ? <Text style={styles.stageText}>{cleanStage}</Text> : null}
       <View style={styles.mainRow}>
         <View style={styles.leftCol}>
           {showBack && (
             <Pressable
               onPress={handleBack}
-              hitSlop={10}
-              style={styles.backButton}>
-              <Text style={styles.backArrow}>←</Text>
+              hitSlop={12}
+              style={styles.backButton}
+              accessibilityRole="button"
+              accessibilityLabel="Go back">
+              <Icon name="arrow-left" size={20} color={Palette.ink} />
             </Pressable>
           )}
-          <View>
+          <View style={styles.titleWrapper}>
             <Text style={[styles.title, Typography.h2]}>{title}</Text>
-            {subtitle && (
+            {subtitle ? (
               <Text style={[styles.subtitle, Typography.caption]}>
                 {subtitle}
               </Text>
-            )}
+            ) : null}
           </View>
         </View>
 
-        {rightAction && <View style={styles.rightAction}>{rightAction}</View>}
+        {rightAction ? <View style={styles.rightAction}>{rightAction}</View> : null}
       </View>
     </View>
   );
@@ -66,6 +72,8 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.md,
     paddingBottom: Spacing.sm,
     backgroundColor: Palette.canvas,
+    borderBottomWidth: 1,
+    borderBottomColor: Palette.line,
   },
   stageText: {
     ...Typography.captionSmall,
@@ -76,6 +84,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 40,
   },
   leftCol: {
     flexDirection: 'row',
@@ -83,13 +92,18 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   backButton: {
-    paddingRight: Spacing.md,
-    paddingVertical: 4,
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: Spacing.sm,
+    backgroundColor: Palette.white,
+    borderWidth: 1,
+    borderColor: Palette.line,
   },
-  backArrow: {
-    fontSize: 22,
-    color: Palette.ink,
-    fontWeight: '700',
+  titleWrapper: {
+    flex: 1,
   },
   title: {
     color: Palette.ink,
@@ -102,4 +116,3 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.md,
   },
 });
-

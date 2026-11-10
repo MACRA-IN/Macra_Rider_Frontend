@@ -13,6 +13,7 @@ import {
   Card,
   EmptyState,
   Header,
+  Icon,
   LoadingIndicator,
   ResponsiveContainer,
 } from '@/components/ui';
@@ -24,10 +25,10 @@ import { mockCompletedAssignments } from '@/services/mockData';
 import { OrdersService } from '@/services/ordersService';
 
 const TABS = [
-  { id: 'assigned', label: 'Assigned', count: '2 orders' },
-  { id: 'accepted', label: 'Accepted', count: '0 orders' },
-  { id: 'ongoing', label: 'Ongoing', count: '0 orders' },
-  { id: 'completed', label: 'Completed', count: '6 orders' },
+  { id: 'assigned', label: 'Assigned', count: '2' },
+  { id: 'accepted', label: 'Accepted', count: '0' },
+  { id: 'ongoing', label: 'Ongoing', count: '0' },
+  { id: 'completed', label: 'Completed', count: '6' },
 ];
 
 export default function OrdersScreen() {
@@ -70,9 +71,8 @@ export default function OrdersScreen() {
       scrollable={true}
       header={
         <Header
-          stage="05 / 12 · RIDER JOURNEY"
           title="Orders"
-          subtitle="8 orders today, grouped into 4 kitchen assignments. 1 assignment needs your attention."
+          subtitle="Assignments for your current shift"
         />
       }>
       <View style={styles.content}>
@@ -88,9 +88,11 @@ export default function OrdersScreen() {
                 <Text style={[styles.tabLabel, isSelected && styles.tabLabelActive]}>
                   {tab.label}
                 </Text>
-                <Text style={[styles.tabCount, isSelected && styles.tabCountActive]}>
-                  {tab.count}
-                </Text>
+                <View style={[styles.tabCountPill, isSelected && styles.tabCountPillActive]}>
+                  <Text style={[styles.tabCount, isSelected && styles.tabCountActive]}>
+                    {tab.count}
+                  </Text>
+                </View>
               </Pressable>
             );
           })}
@@ -101,12 +103,12 @@ export default function OrdersScreen() {
         ) : activeTab === 'completed' ? (
           /* Completed Orders List */
           <View style={styles.completedSection}>
-            <Text style={styles.countExplainer}>6 delivered orders · 3 kitchen assignments</Text>
+            <Text style={styles.countExplainer}>6 delivered orders · 3 assignments completed</Text>
             {mockCompletedAssignments.map((comp) => (
               <Card key={comp.id} variant="flat" padding="md" style={styles.completedCard}>
                 <View style={styles.completedTopRow}>
                   <Text style={styles.completedId}>{comp.id}</Text>
-                  <Badge label="DELIVERED" variant="completed" size="sm" />
+                  <Badge label="Delivered" variant="completed" size="sm" />
                 </View>
                 <Text style={[styles.completedKitchen, Typography.bodyBold]}>{comp.kitchen}</Text>
                 <Text style={[styles.completedMeta, Typography.caption]}>
@@ -119,23 +121,26 @@ export default function OrdersScreen() {
         ) : activeTab === 'assigned' && activeAssignment ? (
           /* Assigned Batched Kitchen Card */
           <View>
-            <Text style={styles.countExplainer}>2 assigned orders · 1 kitchen assignment</Text>
+            <Text style={styles.countExplainer}>2 orders · 1 kitchen pickup</Text>
 
-            <Card variant="highlighted" padding="lg" style={styles.assignmentCard}>
+            <Card variant="flat" padding="lg" style={styles.assignmentCard}>
               <View style={styles.cardHeaderRow}>
                 <Text style={styles.assignmentTag}>{activeAssignment.assignmentNumber}</Text>
-                <Badge label="ASSIGNED" variant="assigned" size="sm" />
+                <Badge label="Assigned" variant="assigned" size="sm" />
               </View>
 
               <Text style={[styles.kitchenName, Typography.h2]}>
                 {activeAssignment.kitchen.name}
               </Text>
-              <Text style={[styles.kitchenAddress, Typography.caption]}>
-                📍 {activeAssignment.kitchen.location}
-              </Text>
+              <View style={styles.locationRow}>
+                <Icon name="map-pin" size={15} color={Palette.muted} />
+                <Text style={[styles.kitchenAddress, Typography.caption]}>
+                  {activeAssignment.kitchen.location}
+                </Text>
+              </View>
 
               <View style={styles.assignmentDetailsBadgeRow}>
-                <Text style={styles.detailsBadge}>2 orders · 2 stops</Text>
+                <Text style={styles.detailsBadge}>2 orders · 2 customer stops</Text>
                 <Text style={styles.detailsBadge}>Pickup by {activeAssignment.pickupDeadline}</Text>
               </View>
 
@@ -146,10 +151,8 @@ export default function OrdersScreen() {
                 {activeAssignment.orders.map((ord) => (
                   <View key={ord.id} style={styles.orderCardItem}>
                     <View style={styles.orderTopRow}>
-                      <View style={styles.orderIdBadge}>
-                        <Text style={styles.orderIdText}>{ord.orderNumber}</Text>
-                      </View>
-                      <Badge label="ASSIGNED" variant="assigned" size="sm" />
+                      <Text style={styles.orderIdText}>{ord.orderNumber}</Text>
+                      <Badge label="Assigned" variant="assigned" size="sm" />
                     </View>
 
                     <View style={styles.customerRow}>
@@ -161,7 +164,7 @@ export default function OrdersScreen() {
                           {ord.customer.name}
                         </Text>
                         <Text style={styles.orderMetaText}>
-                          {ord.items.length} items · ₹{ord.payment.amount} · Paid online
+                          {ord.items.length} items · ₹{ord.payment.amount} · Online
                         </Text>
                       </View>
                     </View>
@@ -176,7 +179,7 @@ export default function OrdersScreen() {
                 fullWidth
               />
 
-              <Text style={styles.groupGuidance}>Accept once. Collect both orders together.</Text>
+              <Text style={styles.groupGuidance}>Accept once to route both pickups together.</Text>
             </Card>
           </View>
         ) : (
@@ -193,44 +196,57 @@ export default function OrdersScreen() {
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
+    paddingTop: Spacing.md,
     paddingBottom: Spacing.massive,
   },
   tabsContainer: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 6,
     marginBottom: Spacing.md,
+    backgroundColor: Palette.slate100,
+    padding: 3,
+    borderRadius: Radius.md,
   },
   tabButton: {
     flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    borderRadius: Radius.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 7,
+    borderRadius: Radius.sm,
+  },
+  tabButtonActive: {
     backgroundColor: Palette.white,
     borderWidth: 1,
     borderColor: Palette.line,
-    alignItems: 'center',
-  },
-  tabButtonActive: {
-    borderColor: Palette.primary,
-    backgroundColor: Palette.pastelPetal,
   },
   tabLabel: {
     fontSize: 12,
-    fontWeight: '700',
-    color: Palette.ink,
+    fontWeight: '500',
+    color: Palette.muted,
   },
   tabLabelActive: {
-    color: Palette.primary,
+    color: Palette.ink,
+    fontWeight: '600',
+  },
+  tabCountPill: {
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 8,
+    backgroundColor: Palette.slate200,
+  },
+  tabCountPillActive: {
+    backgroundColor: Palette.slate100,
   },
   tabCount: {
     fontSize: 10,
-    color: Palette.muted,
-    marginTop: 1,
+    fontWeight: '600',
+    color: Palette.slate600,
+    fontVariant: ['tabular-nums'],
   },
   tabCountActive: {
-    color: Palette.primary,
-    fontWeight: '700',
+    color: Palette.ink,
   },
   countExplainer: {
     ...Typography.caption,
@@ -247,28 +263,33 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   assignmentTag: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: Palette.primary,
-    letterSpacing: 0.6,
+    fontSize: 12,
+    fontWeight: '600',
+    color: Palette.muted,
+    fontVariant: ['tabular-nums'],
   },
   kitchenName: {
     color: Palette.ink,
+    marginBottom: 4,
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 8,
   },
   kitchenAddress: {
     color: Palette.muted,
-    marginTop: 2,
   },
   assignmentDetailsBadgeRow: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 10,
   },
   detailsBadge: {
     fontSize: 12,
-    fontWeight: '600',
-    color: Palette.ink,
-    backgroundColor: '#F3F6F4',
+    fontWeight: '500',
+    color: Palette.slate700,
+    backgroundColor: Palette.slate100,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: Radius.sm,
@@ -279,59 +300,51 @@ const styles = StyleSheet.create({
     marginVertical: Spacing.md,
   },
   ordersListBlock: {
-    gap: Spacing.sm,
-    marginBottom: Spacing.md,
+    gap: 10,
+    marginBottom: Spacing.lg,
   },
   orderCardItem: {
-    backgroundColor: '#FAFCFA',
-    borderRadius: Radius.md,
-    padding: Spacing.sm,
+    backgroundColor: Palette.slate50,
     borderWidth: 1,
     borderColor: Palette.line,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
   },
   orderTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
-  },
-  orderIdBadge: {
-    backgroundColor: Palette.white,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    borderColor: Palette.line,
+    marginBottom: 8,
   },
   orderIdText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '600',
     color: Palette.ink,
+    fontVariant: ['tabular-nums'],
   },
   customerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
   },
   customerAvatar: {
     width: 32,
     height: 32,
-    borderRadius: 16,
-    backgroundColor: Palette.ink,
+    borderRadius: Radius.full,
+    backgroundColor: Palette.slate900,
     alignItems: 'center',
     justifyContent: 'center',
   },
   customerAvatarText: {
     color: Palette.white,
-    fontWeight: '700',
     fontSize: 12,
+    fontWeight: '600',
   },
   customerInfoCol: {
+    marginLeft: 10,
     flex: 1,
   },
   customerName: {
     color: Palette.ink,
-    fontSize: 14,
   },
   orderMetaText: {
     ...Typography.caption,
@@ -345,7 +358,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   completedSection: {
-    gap: Spacing.sm,
+    gap: 10,
   },
   completedCard: {
     marginBottom: Spacing.xs,
@@ -354,23 +367,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 4,
   },
   completedId: {
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '600',
     color: Palette.muted,
+    fontVariant: ['tabular-nums'],
   },
   completedKitchen: {
     color: Palette.ink,
+    marginBottom: 2,
   },
   completedMeta: {
     color: Palette.muted,
-    marginTop: 2,
+    marginBottom: 4,
   },
   completedEarnings: {
     fontSize: 13,
-    fontWeight: '700',
-    color: Palette.primary,
-    marginTop: 4,
+    fontWeight: '600',
+    color: Palette.emerald700,
+    fontVariant: ['tabular-nums'],
   },
 });

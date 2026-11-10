@@ -60,9 +60,8 @@ export default function OrderDetailsScreen() {
       scrollable={true}
       header={
         <Header
-          stage="06 / 12 · RIDER JOURNEY"
           title={assignment.assignmentNumber}
-          subtitle="Accepted at 12:26 PM · One kitchen pickup, two customer deliveries."
+          subtitle="Accepted · 1 kitchen pickup, 2 customer deliveries"
           showBack
           onBack={() => {
             if (router.canGoBack && router.canGoBack()) {
@@ -75,22 +74,25 @@ export default function OrderDetailsScreen() {
       }>
       <View style={styles.content}>
         {/* Kitchen Pickup Card */}
-        <Card variant="highlighted" padding="lg" style={styles.sectionCard}>
+        <Card variant="flat" padding="lg" style={styles.sectionCard}>
           <View style={styles.cardHeaderRow}>
-            <Text style={styles.badgeLabel}>A-072 · 2 ORDERS</Text>
-            <Badge label={assignment.status.toUpperCase()} variant="accepted" size="sm" />
+            <Text style={styles.badgeLabel}>Pickup location</Text>
+            <Badge label="Accepted" variant="accepted" size="sm" />
           </View>
 
           <Text style={[styles.kitchenTitle, Typography.h2]}>
             {assignment.kitchen.name}
           </Text>
-          <Text style={[styles.kitchenAddress, Typography.bodyMedium]}>
-            📍 {assignment.kitchen.address}
-          </Text>
+          <View style={styles.locationRow}>
+            <Icon name="map-pin" size={15} color={Palette.muted} />
+            <Text style={[styles.kitchenAddress, Typography.bodyMedium]}>
+              {assignment.kitchen.address}
+            </Text>
+          </View>
 
           <View style={styles.kitchenMetaRow}>
             <Pressable onPress={handleCallKitchen} style={styles.phoneActionRow}>
-              <Icon name="phone" size={14} color={Palette.primary} />
+              <Icon name="phone" size={14} color={Palette.accent} />
               <Text style={styles.phoneText}>
                 {assignment.kitchen.phone} · Lead: {assignment.kitchen.leadName}
               </Text>
@@ -104,7 +106,7 @@ export default function OrderDetailsScreen() {
           <View style={styles.divider} />
 
           <View style={styles.instructionsBox}>
-            <Text style={styles.instructionHeading}>KITCHEN PICKUP INSTRUCTIONS:</Text>
+            <Text style={styles.instructionHeading}>Pickup instructions</Text>
             <Text style={styles.instructionText}>{assignment.kitchen.instructions}</Text>
           </View>
         </Card>
@@ -120,7 +122,7 @@ export default function OrderDetailsScreen() {
             <Card key={ord.id} variant="flat" padding="md" style={styles.stopCard}>
               <View style={styles.stopTopRow}>
                 <View style={styles.stopSeqPill}>
-                  <Text style={styles.stopSeqText}>STOP {ord.stopSequence}</Text>
+                  <Text style={styles.stopSeqText}>Stop {ord.stopSequence}</Text>
                 </View>
                 <Text style={styles.orderIdTag}>{ord.orderNumber}</Text>
                 <Text style={styles.dueTimeTag}>Due {ord.dueTime}</Text>
@@ -134,11 +136,14 @@ export default function OrderDetailsScreen() {
                   <Text style={[styles.customerName, Typography.bodyBold]}>
                     {ord.customer.name}
                   </Text>
-                  <Text style={styles.customerAddress} numberOfLines={2}>
-                    📍 {ord.customer.address}
-                  </Text>
+                  <View style={styles.customerAddressRow}>
+                    <Icon name="map-pin" size={13} color={Palette.muted} />
+                    <Text style={styles.customerAddress} numberOfLines={2}>
+                      {ord.customer.address}
+                    </Text>
+                  </View>
                   <Text style={styles.customerOrderMeta}>
-                    {ord.items.length} items · ₹{ord.payment.amount} · Paid online
+                    {ord.items.length} items · ₹{ord.payment.amount} · Online
                   </Text>
                 </View>
               </View>
@@ -170,7 +175,7 @@ export default function OrderDetailsScreen() {
             leftIcon={<Icon name="route" size={18} color="#FFFFFF" />}
           />
           <Text style={styles.ctaGuidance}>
-            Next step: reach Green Table Kitchen to collect both orders.
+            Next step: collect ready packages at Green Table Kitchen.
           </Text>
         </View>
       </View>
@@ -181,7 +186,7 @@ export default function OrderDetailsScreen() {
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
+    paddingTop: Spacing.md,
     paddingBottom: Spacing.massive,
   },
   sectionCard: {
@@ -194,18 +199,23 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   badgeLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: Palette.primary,
-    letterSpacing: 0.6,
+    fontSize: 12,
+    fontWeight: '600',
+    color: Palette.muted,
   },
   kitchenTitle: {
     color: Palette.ink,
   },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+  },
   kitchenAddress: {
     color: Palette.muted,
-    marginTop: 4,
     lineHeight: 20,
+    flex: 1,
   },
   kitchenMetaRow: {
     marginTop: 8,
@@ -217,17 +227,17 @@ const styles = StyleSheet.create({
   },
   phoneText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: Palette.primary,
+    fontWeight: '500',
+    color: Palette.accent,
   },
   badgeTimeRow: {
     marginTop: 10,
   },
   timeBadge: {
     fontSize: 12,
-    fontWeight: '600',
-    color: Palette.ink,
-    backgroundColor: '#F3F6F4',
+    fontWeight: '500',
+    color: Palette.slate700,
+    backgroundColor: Palette.slate100,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: Radius.sm,
@@ -239,17 +249,16 @@ const styles = StyleSheet.create({
     marginVertical: Spacing.md,
   },
   instructionsBox: {
-    backgroundColor: '#FAFCFA',
+    backgroundColor: Palette.slate50,
     borderRadius: Radius.sm,
     padding: Spacing.sm,
     borderLeftWidth: 3,
-    borderLeftColor: Palette.primary,
+    borderLeftColor: Palette.slate900,
   },
   instructionHeading: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: Palette.muted,
-    letterSpacing: 0.8,
+    fontSize: 11,
+    fontWeight: '600',
+    color: Palette.inkSecondary,
     marginBottom: 4,
   },
   instructionText: {
@@ -259,8 +268,8 @@ const styles = StyleSheet.create({
   },
   sectionHeadingRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
     justifyContent: 'space-between',
+    alignItems: 'baseline',
     marginBottom: Spacing.sm,
   },
   sectionHeading: {
@@ -271,82 +280,91 @@ const styles = StyleSheet.create({
     color: Palette.muted,
   },
   stopsList: {
-    gap: Spacing.md,
+    gap: 12,
     marginBottom: Spacing.xl,
   },
   stopCard: {
-    backgroundColor: Palette.white,
+    marginBottom: Spacing.xs,
   },
   stopTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
+    gap: 8,
+    marginBottom: 10,
   },
   stopSeqPill: {
-    backgroundColor: Palette.pastelPetal,
+    backgroundColor: Palette.slate100,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: Radius.sm,
+    borderRadius: Radius.xs,
   },
   stopSeqText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: Palette.primary,
+    fontSize: 11,
+    fontWeight: '600',
+    color: Palette.slate700,
   },
   orderIdTag: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
     color: Palette.ink,
+    fontVariant: ['tabular-nums'],
   },
   dueTimeTag: {
     fontSize: 11,
     color: Palette.muted,
-    fontWeight: '600',
+    marginLeft: 'auto',
+    fontVariant: ['tabular-nums'],
   },
   customerDetailRow: {
     flexDirection: 'row',
-    gap: 10,
+    alignItems: 'flex-start',
   },
   customerAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Palette.ink,
+    width: 32,
+    height: 32,
+    borderRadius: Radius.full,
+    backgroundColor: Palette.slate900,
     alignItems: 'center',
     justifyContent: 'center',
   },
   customerAvatarText: {
     color: Palette.white,
-    fontWeight: '700',
-    fontSize: 13,
+    fontSize: 12,
+    fontWeight: '600',
   },
   customerTextCol: {
+    marginLeft: 10,
     flex: 1,
   },
   customerName: {
     color: Palette.ink,
   },
+  customerAddressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
   customerAddress: {
     ...Typography.caption,
     color: Palette.muted,
-    marginTop: 2,
+    flex: 1,
   },
   customerOrderMeta: {
-    fontSize: 12,
-    color: Palette.primary,
-    fontWeight: '700',
-    marginTop: 2,
+    ...Typography.caption,
+    color: Palette.muted,
+    marginTop: 4,
   },
   itemsBlock: {
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: Palette.line,
+    backgroundColor: Palette.slate50,
+    borderRadius: Radius.xs,
+    padding: 8,
+    marginTop: 10,
+    gap: 2,
   },
   itemText: {
-    ...Typography.caption,
-    color: Palette.ink,
+    fontSize: 12,
+    color: Palette.slate700,
   },
   ctaWrapper: {
     marginTop: Spacing.sm,

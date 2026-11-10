@@ -27,12 +27,20 @@ export function Button({
   const isLg = size === 'lg';
 
   const getVariantStyles = () => {
+    if (disabled) {
+      return {
+        bg: '#F1F5F9',
+        text: '#94A3B8',
+        border: '#E2E8F0',
+      };
+    }
+
     switch (variant) {
       case 'secondary':
         return {
-          bg: Palette.pastelPetal,
-          text: Palette.primary,
-          border: 'transparent',
+          bg: Palette.raised,
+          text: Palette.ink,
+          border: Palette.line,
         };
       case 'outline':
         return {
@@ -42,21 +50,21 @@ export function Button({
         };
       case 'destructive':
         return {
-          bg: Palette.white,
-          text: Palette.redError,
-          border: '#FECACA',
+          bg: Palette.redError,
+          text: Palette.white,
+          border: 'transparent',
         };
       case 'ghost':
         return {
           bg: 'transparent',
-          text: Palette.primary,
+          text: Palette.ink,
           border: 'transparent',
         };
       case 'primary':
       default:
         return {
-          bg: disabled ? '#FFB2D4' : Palette.primary,
-          text: '#FFFFFF', // Guaranteed white text on primary button
+          bg: Palette.primary,
+          text: Palette.white,
           border: 'transparent',
         };
     }
@@ -73,19 +81,18 @@ export function Button({
         {
           backgroundColor: vStyles.bg,
           borderColor: vStyles.border,
-          borderWidth: vStyles.border !== 'transparent' ? 1.5 : 0,
-          height: isSm ? 40 : isLg ? 54 : 50,
-          paddingHorizontal: isSm ? 14 : 20,
-          opacity: pressed ? 0.88 : 1,
+          borderWidth: vStyles.border !== 'transparent' ? 1 : 0,
+          height: isSm ? 36 : isLg ? 48 : 44,
+          paddingHorizontal: isSm ? 12 : 18,
+          opacity: pressed ? 0.92 : 1,
           width: fullWidth ? '100%' : 'auto',
-          transform: [{ scale: pressed ? 0.985 : 1 }],
         },
         style,
       ]}>
       {loading ? (
         <ActivityIndicator
           size="small"
-          color={variant === 'primary' ? '#FFFFFF' : Palette.primary}
+          color={variant === 'primary' || variant === 'destructive' ? '#FFFFFF' : Palette.ink}
         />
       ) : (
         <View style={styles.contentRow}>
@@ -94,8 +101,8 @@ export function Button({
             style={[
               styles.text,
               {
-                color: variant === 'primary' ? '#FFFFFF' : disabled ? Palette.muted : vStyles.text,
-                fontSize: isSm ? 13 : 15,
+                color: vStyles.text,
+                fontSize: isSm ? 13 : 14,
               },
               textStyle,
             ]}>
@@ -126,7 +133,7 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   text: {
-    fontWeight: '700',
-    letterSpacing: -0.2,
+    fontWeight: '500',
+    letterSpacing: 0,
   },
 });

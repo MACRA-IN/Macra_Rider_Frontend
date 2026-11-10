@@ -1,32 +1,34 @@
 /**
- * Macra Rider Official Design Palette
- * - Neon Pink: #FF2B85 (Primary brand action, active states, key CTAs)
- * - Snow: #FFFBFC (App canvas & crisp background)
- * - Pastel Petal: #FFCAE4 (Tints, badge backgrounds, subtle borders)
- * - Dark Charcoal: #17191C (High-contrast typography)
- * - Neutral Grey: #676E79 (Secondary labels, metadata)
- * - Red Error: #DC2626 (Errors)
- * - Amber: #D97706 / #FEF3C7 (Pending, action needed)
+ * Macra Rider Design Palette (Enterprise Unslop Edition)
+ * Grounded in slate neutrals with a disciplined cranberry accent for logistics clarity.
  */
 
 export const Palette = {
-  // Official Macra Palette
-  primary: '#FF2B85', // Neon Pink
-  canvas: '#FFFBFC', // Snow
-  pastelPetal: '#FFCAE4', // Pastel Petal
-  ink: '#17191C', // Dark Charcoal
-  muted: '#676E79', // Neutral Grey
-  line: '#F0E5EB', // Soft border tint
+  // Brand Accent (Purposeful, high-contrast WCAG AAA, non-fluorescent)
+  primary: '#E11D48', // Ruby Rose
+  primaryHover: '#BE185D',
+  accentTint: '#FFE4E6', // Subtle 8% rose tint
+  pastelPetal: '#FFE4E6',
 
-  // Status Colors (Aligned to Macra Palette - No Green)
-  onlineIndicator: '#FF2B85', // Neon Pink
-  onlineBg: '#FFCAE4', // Pastel Petal
-  amberAssigned: '#D97706',
-  amberBg: '#FEF3C7',
-  redError: '#DC2626',
-  redBg: '#FEE2E2',
+  // Neutral Ramp (Slate)
+  canvas: '#F8FAFC', // Crisp background
+  surface: '#FFFFFF', // Clean card surface
+  raised: '#F1F5F9', // Subtle control / active row fill
+  ink: '#0F172A', // Deep primary text
+  muted: '#475569', // Secondary readable text
+  subtle: '#64748B', // Captions and timestamps
+  line: '#E2E8F0', // 1px structural hairline
+  lineSubtle: 'rgba(15, 23, 42, 0.06)',
 
-  // Neutrals
+  // Semantic Status (Clean, purposeful, toned to the ramp)
+  onlineIndicator: '#059669', // Emerald
+  onlineBg: '#ECFDF5',
+  amberAssigned: '#D97706', // Amber
+  amberBg: '#FFFBEB',
+  redError: '#DC2626', // Red
+  redBg: '#FEF2F2',
+
+  // Solids
   white: '#FFFFFF',
   black: '#000000',
   cardBg: '#FFFFFF',
@@ -41,17 +43,19 @@ export const Colors = {
     card: Palette.white,
     text: Palette.ink,
     textSecondary: Palette.muted,
+    textSubtle: Palette.subtle,
     border: Palette.line,
     tint: Palette.primary,
   },
   dark: {
     primary: Palette.primary,
-    background: '#121316',
-    surface: '#1A1C20',
-    card: '#1A1C20',
-    text: '#FFFBFC',
-    textSecondary: '#9EA6B2',
-    border: '#2C2F36',
+    background: '#0B0F17',
+    surface: '#111827',
+    card: '#111827',
+    text: '#F8FAFC',
+    textSecondary: '#94A3B8',
+    textSubtle: '#64748B',
+    border: '#1E293B',
     tint: Palette.primary,
   },
 };

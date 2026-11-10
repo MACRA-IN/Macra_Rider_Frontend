@@ -3,7 +3,6 @@ import React, { useEffect, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
@@ -27,7 +26,7 @@ import { OrdersService } from '@/services/ordersService';
 
 export default function DashboardScreen() {
   const router = useRouter();
-  const { isAuthenticated, hasSeenSplash, rider } = useAuth();
+  const { rider } = useAuth();
 
   const [activeAssignment, setActiveAssignment] = useState(null);
   const [isOnline, setIsOnline] = useState(true);
@@ -49,14 +48,14 @@ export default function DashboardScreen() {
 
   const toggleAvailability = (val) => {
     setIsOnline(val);
-    setStatusToast(val ? 'You’re online · Ready for assignments' : 'You’re offline · Shift paused');
+    setStatusToast(val ? 'Shift active · Ready for assignments' : 'Shift paused · Status offline');
     setTimeout(() => setStatusToast(''), 2500);
   };
 
   if (loading) {
     return (
       <ResponsiveContainer>
-        <LoadingIndicator message="Initializing Rider Session..." fullScreen />
+        <LoadingIndicator message="Initializing shift console..." fullScreen />
       </ResponsiveContainer>
     );
   }
@@ -66,11 +65,9 @@ export default function DashboardScreen() {
       scrollable={true}
       header={
         <Header
-          stage="04 / 12 · RIDER JOURNEY"
-          title="Your shift"
-          subtitle="Everything you need for a smooth shift, in one place."
+          title="Shift overview"
+          subtitle={`${currentRider.serviceZone} · ${currentRider.city}`}
           rightAction={
-            /* Point 9 & 10: Only Chat and Notifications in top header */
             <View style={styles.headerRightActions}>
               {/* Chat Button with unread dot */}
               <Pressable
@@ -79,7 +76,7 @@ export default function DashboardScreen() {
                 style={styles.headerCircleBtn}
                 accessibilityRole="button"
                 accessibilityLabel="Open customer & dispatch chat">
-                <Icon name="chat" size={20} color={Palette.ink} />
+                <Icon name="chat" size={18} color={Palette.ink} />
                 <View style={styles.chatActiveDot} />
               </Pressable>
 
@@ -90,7 +87,7 @@ export default function DashboardScreen() {
                 style={styles.headerCircleBtn}
                 accessibilityRole="button"
                 accessibilityLabel="Notifications">
-                <Icon name="bell" size={20} color={Palette.ink} />
+                <Icon name="bell" size={18} color={Palette.ink} />
                 <View style={styles.bellBadge}>
                   <Text style={styles.bellBadgeText}>2</Text>
                 </View>
@@ -107,51 +104,30 @@ export default function DashboardScreen() {
           </View>
         ) : null}
 
-        {/* Courier Greeting & Availability Card */}
-        <Card variant="flat" padding="lg" style={styles.greetingCard}>
-          <View style={styles.greetingTopRow}>
-            <Text style={[styles.welcomeText, Typography.h2]}>
-              Good afternoon, {currentRider.name.split(' ')[0]}
-            </Text>
-            <Text style={[styles.shiftContextText, Typography.caption]}>
-              {currentRider.serviceZone}, {currentRider.city} · {currentRider.shiftDate}
-            </Text>
-          </View>
-
-          <View style={styles.divider} />
-
-          {/* Availability Toggle */}
-          <View style={styles.availabilityRow}>
-            <View style={styles.availabilityTextCol}>
-              <View style={styles.statusPillRow}>
-                <View
-                  style={[
-                    styles.statusPillDot,
-                    { backgroundColor: isOnline ? Palette.primary : Palette.muted },
-                  ]}
-                />
-                <Text style={styles.statusPillLabel}>
-                  {isOnline ? 'You’re online' : 'You’re offline'}
-                </Text>
-              </View>
-              <Text style={styles.availabilityHelper}>
-                {isOnline
-                  ? 'Ready for assignments in your zone'
-                  : 'Switch to online to receive orders'}
+        {/* Shift Status & Availability Card */}
+        <Card variant="flat" padding="md" style={styles.partnerStatusCard}>
+          <View style={styles.partnerRow}>
+            <View style={styles.avatarMini}>
+              <Text style={styles.avatarMiniText}>{currentRider.initials || 'AR'}</Text>
+            </View>
+            <View style={styles.partnerInfoCol}>
+              <Text style={[styles.partnerName, Typography.bodyBold]}>{currentRider.name}</Text>
+              <Text style={[styles.partnerSub, Typography.caption]}>
+                DL-04-2021-0891 · {currentRider.shiftDate}
               </Text>
             </View>
 
-            {/* Custom interactive toggle without browser/native green tints */}
+            {/* Custom interactive toggle switch */}
             <Pressable
               onPress={() => toggleAvailability(!isOnline)}
               hitSlop={8}
               style={[
                 styles.customSwitchTrack,
-                { backgroundColor: isOnline ? Palette.primary : '#E5E7EB' },
+                { backgroundColor: isOnline ? Palette.emerald600 : Palette.slate300 },
               ]}
               accessibilityRole="switch"
               accessibilityState={{ checked: isOnline }}
-              accessibilityLabel="Rider availability switch">
+              accessibilityLabel="Partner availability toggle">
               <View
                 style={[
                   styles.customSwitchThumb,
@@ -160,21 +136,33 @@ export default function DashboardScreen() {
               />
             </Pressable>
           </View>
+
+          <View style={styles.availabilityStatusRow}>
+            <View
+              style={[
+                styles.statusPillDot,
+                { backgroundColor: isOnline ? Palette.emerald600 : Palette.slate400 },
+              ]}
+            />
+            <Text style={styles.statusPillLabel}>
+              {isOnline ? 'Online · Receiving orders in your zone' : 'Offline · Shift currently paused'}
+            </Text>
+          </View>
         </Card>
 
-        {/* Interactive Shift Metrics Grid: 1. Active orders, 2. Delivered, 3. Today's orders */}
+        {/* Shift Metrics Grid */}
         <View style={styles.metricsGrid}>
-          {/* 1. Active orders -> Navigates to assigned tab */}
+          {/* 1. Active orders */}
           <Pressable
             onPress={() => router.push({ pathname: '/orders', params: { tab: 'assigned' } })}
             style={({ pressed }) => [styles.metricTile, pressed && styles.metricTilePressed]}>
-            <Text style={[styles.metricNumber, { color: Palette.primary }]}>
+            <Text style={[styles.metricNumber, { color: Palette.accent }]}>
               {currentRider.todayMetrics.activeOrders}
             </Text>
             <Text style={styles.metricLabel}>Active orders</Text>
           </Pressable>
 
-          {/* 2. Delivered -> Navigates to completed tab */}
+          {/* 2. Delivered */}
           <Pressable
             onPress={() => router.push({ pathname: '/orders', params: { tab: 'completed' } })}
             style={({ pressed }) => [styles.metricTile, pressed && styles.metricTilePressed]}>
@@ -184,27 +172,27 @@ export default function DashboardScreen() {
             <Text style={styles.metricLabel}>Delivered</Text>
           </Pressable>
 
-          {/* 3. Today's orders -> Navigates to all orders */}
+          {/* 3. Today's orders */}
           <Pressable
             onPress={() => router.push({ pathname: '/orders', params: { tab: 'assigned' } })}
             style={({ pressed }) => [styles.metricTile, pressed && styles.metricTilePressed]}>
             <Text style={styles.metricNumber}>{currentRider.todayMetrics.orders}</Text>
-            <Text style={styles.metricLabel}>Today’s orders</Text>
+            <Text style={styles.metricLabel}>Today’s trips</Text>
           </Pressable>
         </View>
 
-        {/* Point 4: Active Kitchen Section (Not Active Assignment) */}
+        {/* Active Kitchen Section */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionTitle, Typography.h3]}>Active kitchen</Text>
-          <Text style={styles.sectionSubtitle}>Madhapur · 2 orders</Text>
+          <Text style={[styles.sectionTitle, Typography.h3]}>Active pickup</Text>
+          <Text style={styles.sectionSubtitle}>1 pending assignment</Text>
         </View>
 
-        {activeAssignment && (
-          <Card variant="highlighted" padding="lg" style={styles.kitchenCard}>
+        {activeAssignment ? (
+          <Card variant="flat" padding="lg" style={styles.kitchenCard}>
             <View style={styles.cardTopRow}>
               <Text style={styles.assignmentId}>{activeAssignment.assignmentNumber}</Text>
               <Badge
-                label={activeAssignment.status === 'assigned' ? 'ASSIGNED' : 'ACCEPTED'}
+                label={activeAssignment.status === 'assigned' ? 'Assigned' : 'Accepted'}
                 variant={activeAssignment.status === 'assigned' ? 'assigned' : 'accepted'}
                 size="sm"
               />
@@ -213,12 +201,16 @@ export default function DashboardScreen() {
             <Text style={[styles.kitchenName, Typography.h2]}>
               {activeAssignment.kitchen.name}
             </Text>
-            <Text style={[styles.kitchenLocation, Typography.caption]}>
-              📍 {activeAssignment.kitchen.location}
-            </Text>
+
+            <View style={styles.locationRow}>
+              <Icon name="map-pin" size={15} color={Palette.muted} />
+              <Text style={[styles.kitchenLocation, Typography.caption]}>
+                {activeAssignment.kitchen.location}
+              </Text>
+            </View>
 
             <View style={styles.metaBadgeRow}>
-              <Text style={styles.metaBadge}>2 orders · 2 stops</Text>
+              <Text style={styles.metaBadge}>2 orders · 2 customer stops</Text>
               <Text style={styles.metaBadge}>Pickup by {activeAssignment.pickupDeadline}</Text>
             </View>
 
@@ -226,10 +218,9 @@ export default function DashboardScreen() {
 
             {/* Grouped Orders List */}
             <View style={styles.ordersListContainer}>
-              <Text style={styles.groupedHeading}>ORDERS IN THIS KITCHEN:</Text>
+              <Text style={styles.groupedHeading}>Orders to collect (2)</Text>
               {activeAssignment.orders.map((ord) => (
                 <View key={ord.id} style={styles.orderItemRow}>
-                  <Text style={styles.orderBullet}>•</Text>
                   <Text style={styles.orderNumBold}>{ord.orderNumber}</Text>
                   <Text style={styles.orderCustomer}>· {ord.customer.name}</Text>
                   <Text style={styles.orderPrice}>· ₹{ord.payment.amount}</Text>
@@ -237,10 +228,9 @@ export default function DashboardScreen() {
               ))}
             </View>
 
-            {/* Point 5: "Show orders" button with white text */}
             <View style={styles.cardActionRow}>
               <Button
-                title="Show orders"
+                title="Review orders & pickup"
                 size="lg"
                 fullWidth
                 onPress={() =>
@@ -253,10 +243,10 @@ export default function DashboardScreen() {
             </View>
 
             <Text style={styles.cardGuidance}>
-              Collect ready orders from the kitchen counter before heading out.
+              Collect ready sealed bags from the kitchen counter before departing.
             </Text>
           </Card>
-        )}
+        ) : null}
       </View>
     </ResponsiveContainer>
   );
@@ -265,18 +255,18 @@ export default function DashboardScreen() {
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
+    paddingTop: Spacing.md,
     paddingBottom: Spacing.massive,
   },
   headerRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   headerCircleBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: Radius.full,
     backgroundColor: Palette.white,
     borderWidth: 1,
     borderColor: Palette.line,
@@ -288,10 +278,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 4,
     right: 4,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Palette.primary,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: Palette.accent,
     borderWidth: 1.5,
     borderColor: Palette.white,
   },
@@ -302,69 +292,73 @@ const styles = StyleSheet.create({
     minWidth: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: Palette.primary,
+    backgroundColor: Palette.accent,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,
   },
   bellBadgeText: {
-    color: Palette.white,
     fontSize: 9,
-    fontWeight: '800',
+    fontWeight: '600',
+    color: Palette.white,
   },
   toast: {
-    backgroundColor: Palette.ink,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+    backgroundColor: Palette.slate900,
     borderRadius: Radius.md,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
     marginBottom: Spacing.md,
+    alignItems: 'center',
   },
   toastText: {
     color: Palette.white,
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
+    fontSize: 12,
+    fontWeight: '500',
   },
-  greetingCard: {
-    marginBottom: Spacing.lg,
+  partnerStatusCard: {
+    marginBottom: Spacing.md,
   },
-  greetingTopRow: {
-    marginBottom: Spacing.xs,
-  },
-  welcomeText: {
-    color: Palette.ink,
-  },
-  shiftContextText: {
-    color: Palette.muted,
-    marginTop: 2,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Palette.line,
-    marginVertical: Spacing.md,
-  },
-  availabilityRow: {
+  partnerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  avatarMini: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.full,
+    backgroundColor: Palette.slate900,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarMiniText: {
+    color: Palette.white,
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  partnerInfoCol: {
+    flex: 1,
+    marginLeft: 10,
+  },
+  partnerName: {
+    color: Palette.ink,
+  },
+  partnerSub: {
+    color: Palette.muted,
+    marginTop: 1,
+  },
   customSwitchTrack: {
-    width: 48,
-    height: 28,
-    borderRadius: 14,
+    width: 44,
+    height: 24,
+    borderRadius: 12,
     padding: 2,
     justifyContent: 'center',
   },
   customSwitchThumb: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     backgroundColor: Palette.white,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1.5 },
-    shadowOpacity: 0.18,
-    shadowRadius: 2,
-    elevation: 3,
   },
   customSwitchThumbOn: {
     alignSelf: 'flex-end',
@@ -372,63 +366,58 @@ const styles = StyleSheet.create({
   customSwitchThumbOff: {
     alignSelf: 'flex-start',
   },
-  availabilityTextCol: {
-    flex: 1,
-  },
-  statusPillRow: {
+  availabilityStatusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 2,
+    marginTop: Spacing.sm,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Palette.line,
   },
   statusPillDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   statusPillLabel: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Palette.ink,
-  },
-  availabilityHelper: {
-    ...Typography.caption,
+    fontSize: 12,
     color: Palette.muted,
   },
   metricsGrid: {
     flexDirection: 'row',
-    gap: Spacing.sm,
-    marginBottom: Spacing.xl,
+    gap: 8,
+    marginBottom: Spacing.lg,
   },
   metricTile: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: Spacing.md,
     backgroundColor: Palette.white,
-    borderRadius: Radius.lg,
     borderWidth: 1,
     borderColor: Palette.line,
+    borderRadius: Radius.md,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    alignItems: 'center',
   },
   metricTilePressed: {
-    opacity: 0.82,
-    transform: [{ scale: 0.98 }],
+    backgroundColor: Palette.slate50,
   },
   metricNumber: {
-    fontSize: 26,
-    fontWeight: '800',
+    fontSize: 22,
+    fontWeight: '600',
     color: Palette.ink,
+    fontVariant: ['tabular-nums'],
     marginBottom: 2,
   },
   metricLabel: {
-    ...Typography.caption,
+    fontSize: 11,
     color: Palette.muted,
-    textAlign: 'center',
+    fontWeight: '500',
   },
   sectionHeaderRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
     justifyContent: 'space-between',
+    alignItems: 'baseline',
     marginBottom: Spacing.sm,
   },
   sectionTitle: {
@@ -449,74 +438,78 @@ const styles = StyleSheet.create({
   },
   assignmentId: {
     fontSize: 12,
-    fontWeight: '800',
-    color: Palette.primary,
-    letterSpacing: 0.6,
+    fontWeight: '600',
+    color: Palette.muted,
+    fontVariant: ['tabular-nums'],
   },
   kitchenName: {
     color: Palette.ink,
+    marginBottom: 4,
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 10,
   },
   kitchenLocation: {
     color: Palette.muted,
-    marginTop: 2,
   },
   metaBadgeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
-    marginTop: 10,
   },
   metaBadge: {
     fontSize: 12,
-    fontWeight: '600',
-    color: Palette.ink,
-    backgroundColor: '#F3F6F4',
+    fontWeight: '500',
+    color: Palette.slate700,
+    backgroundColor: Palette.slate100,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: Radius.sm,
   },
+  divider: {
+    height: 1,
+    backgroundColor: Palette.line,
+    marginVertical: Spacing.md,
+  },
   ordersListContainer: {
-    backgroundColor: '#FAFCFA',
-    borderRadius: Radius.sm,
-    padding: Spacing.sm,
     marginBottom: Spacing.md,
   },
   groupedHeading: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontSize: 12,
+    fontWeight: '600',
     color: Palette.muted,
-    letterSpacing: 0.8,
     marginBottom: 6,
   },
   orderItemRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingVertical: 2,
-  },
-  orderBullet: {
-    color: Palette.primary,
-    fontWeight: '800',
+    paddingVertical: 3,
   },
   orderNumBold: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
     color: Palette.ink,
+    fontVariant: ['tabular-nums'],
   },
   orderCustomer: {
     fontSize: 13,
-    color: Palette.ink,
+    color: Palette.slate700,
   },
   orderPrice: {
     fontSize: 13,
-    fontWeight: '700',
-    color: Palette.primary,
+    color: Palette.muted,
+    fontVariant: ['tabular-nums'],
   },
   cardActionRow: {
-    marginBottom: 8,
+    marginTop: Spacing.sm,
   },
   cardGuidance: {
     ...Typography.caption,
     color: Palette.muted,
     textAlign: 'center',
+    marginTop: 8,
   },
 });

@@ -40,7 +40,7 @@ export default function LoginScreen() {
   const handleContinue = async () => {
     const rawDigits = inputPhone.replace(/\D/g, '');
     if (rawDigits.length !== 10) {
-      setError('Please enter a valid 10-digit Indian mobile number');
+      setError('Please enter a valid 10-digit mobile number');
       return;
     }
 
@@ -61,18 +61,17 @@ export default function LoginScreen() {
       scrollable={true}
       header={
         <Header
-          stage="02 / 12 · RIDER SIGN IN"
-          title="macra"
-          subtitle="RIDER PARTNER ACCESS"
+          title="Partner sign in"
+          subtitle="Macra delivery partner network"
           showBack
           onBack={() => router.replace('/splash')}
         />
       }>
       <View style={styles.content}>
         <View style={styles.headerBlock}>
-          <Text style={[styles.formTitle, Typography.display]}>Welcome back.</Text>
+          <Text style={[styles.formTitle, Typography.h1]}>Sign in to your shift</Text>
           <Text style={[styles.formDescription, Typography.body]}>
-            Enter your registered mobile number. We’ll send a one-time code to get you on your way.
+            Enter your registered 10-digit mobile number to receive a one-time verification code.
           </Text>
         </View>
 
@@ -81,7 +80,6 @@ export default function LoginScreen() {
 
           <View style={styles.phoneInputRow}>
             <View style={styles.countryCodeBox}>
-              <Text style={styles.flagIcon}>🇮🇳</Text>
               <Text style={styles.countryCodeText}>+91</Text>
             </View>
 
@@ -98,11 +96,11 @@ export default function LoginScreen() {
             </View>
           </View>
 
-          <Text style={styles.fieldHelper}>India · SMS verification</Text>
+          <Text style={styles.fieldHelper}>SMS verification · Standard rates apply</Text>
 
           <View style={styles.ctaWrapper}>
             <Button
-              title="Send OTP"
+              title="Send code"
               onPress={handleContinue}
               loading={loading}
               disabled={inputPhone.replace(/\D/g, '').length < 10}
@@ -112,22 +110,22 @@ export default function LoginScreen() {
           </View>
 
           <Text style={styles.consentText}>
-            By continuing, you agree to Macra’s Terms of Service and Privacy Policy.
+            By continuing, you agree to the partner Terms of Service and Privacy Policy.
           </Text>
         </Card>
 
-        {/* Guidance and Support Cards from Figma */}
+        {/* Guidance and Support Cards */}
         <Card variant="flat" padding="md" style={styles.guidanceCard}>
-          <Text style={styles.guidanceHeading}>Only registered Riders can sign in.</Text>
+          <Text style={styles.guidanceHeading}>Registered partners only</Text>
           <Text style={styles.guidanceText}>
-            New to Macra? Your kitchen lead can help set up your account.
+            New to Macra? Contact your local hub lead to complete onboarding.
           </Text>
         </Card>
 
         <View style={styles.supportRow}>
-          <Text style={styles.securityLabel}>🔒 Secure access for Macra delivery partners</Text>
-          <Pressable onPress={() => alert('Rider Support: Call 080 4123 8920')}>
-            <Text style={styles.supportLink}>Need help? Contact Rider support</Text>
+          <Text style={styles.securityLabel}>Authorized access for Macra delivery partners</Text>
+          <Pressable onPress={() => alert('Rider Support: 080 4123 8920')}>
+            <Text style={styles.supportLink}>Need help? Contact partner support</Text>
           </Pressable>
         </View>
       </View>
@@ -138,7 +136,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
+    paddingTop: Spacing.lg,
     paddingBottom: Spacing.xxl,
   },
   headerBlock: {
@@ -156,8 +154,9 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.lg,
   },
   fieldLabel: {
-    color: Palette.ink,
-    marginBottom: 8,
+    color: Palette.inkSecondary,
+    marginBottom: 6,
+    fontSize: 13,
   },
   phoneInputRow: {
     flexDirection: 'row',
@@ -167,21 +166,18 @@ const styles = StyleSheet.create({
   countryCodeBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    height: 52,
-    backgroundColor: '#F3F6F4',
+    height: 44,
+    backgroundColor: Palette.slate50,
     borderWidth: 1,
     borderColor: Palette.line,
     borderRadius: Radius.md,
     paddingHorizontal: 12,
   },
-  flagIcon: {
-    fontSize: 16,
-  },
   countryCodeText: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '600',
     color: Palette.ink,
+    fontVariant: ['tabular-nums'],
   },
   phoneFieldWrapper: {
     flex: 1,
@@ -202,22 +198,23 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   guidanceCard: {
-    backgroundColor: Palette.mint,
-    borderColor: '#C6E7D5',
+    backgroundColor: Palette.slate50,
+    borderColor: Palette.line,
     marginBottom: Spacing.xl,
   },
   guidanceHeading: {
     ...Typography.label,
-    color: Palette.primary,
-    marginBottom: 2,
+    color: Palette.ink,
+    marginBottom: 3,
   },
   guidanceText: {
     ...Typography.caption,
-    color: Palette.ink,
+    color: Palette.muted,
+    lineHeight: 18,
   },
   supportRow: {
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   securityLabel: {
     ...Typography.caption,
@@ -225,9 +222,7 @@ const styles = StyleSheet.create({
   },
   supportLink: {
     ...Typography.caption,
-    color: Palette.primary,
-    fontWeight: '600',
-    textDecorationLine: 'underline',
+    color: Palette.accent,
+    fontWeight: '500',
   },
 });
-

@@ -18,14 +18,14 @@ export function Card({
       case 'none':
         return 0;
       case 'sm':
-        return Spacing.sm;
+        return Spacing.sm; // 12
       case 'lg':
-        return Spacing.lg;
+        return Spacing.lg; // 20
       case 'xl':
-        return Spacing.xl;
+        return Spacing.xl; // 24
       case 'md':
       default:
-        return Spacing.md;
+        return Spacing.md; // 16
     }
   };
 
@@ -56,7 +56,7 @@ export function Card({
     return (
       <Pressable
         onPress={onPress}
-        style={({ pressed }) => [{ opacity: pressed ? 0.92 : 1 }]}>
+        style={({ pressed }) => [{ opacity: pressed ? 0.94 : 1 }]}>
         {content}
       </Pressable>
     );
@@ -81,8 +81,7 @@ const styles = StyleSheet.create({
   },
   highlighted: {
     backgroundColor: Palette.white,
-    borderColor: '#C6E7D5',
+    borderColor: '#CBD5E1',
     ...Shadows.card,
   },
 });
-

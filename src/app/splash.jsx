@@ -12,7 +12,6 @@ import {
 import { Button, ResponsiveContainer } from '@/components/ui';
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
-import { Shadows } from '@/constants/shadows';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useAuth } from '@/context/AuthContext';
@@ -21,43 +20,25 @@ export default function SplashScreen() {
   const router = useRouter();
   const { isAuthenticated, markSplashSeen } = useAuth();
 
-  const scooterTranslateX = useRef(new Animated.Value(-30)).current;
-  const floatAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(16)).current;
 
   useEffect(() => {
     const useNative = Platform.OS !== 'web';
 
-    // 1. Fade-in & drive-in entrance
+    // Calm single entrance
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 700,
+        duration: 500,
         useNativeDriver: useNative,
       }),
-      Animated.spring(scooterTranslateX, {
+      Animated.timing(slideAnim, {
         toValue: 0,
-        friction: 6,
-        tension: 40,
+        duration: 500,
         useNativeDriver: useNative,
       }),
     ]).start();
-
-    // 2. Idle floating motion for scooter
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(floatAnim, {
-          toValue: -4,
-          duration: 1200,
-          useNativeDriver: useNative,
-        }),
-        Animated.timing(floatAnim, {
-          toValue: 0,
-          duration: 1200,
-          useNativeDriver: useNative,
-        }),
-      ])
-    ).start();
   }, []);
 
   const handleContinue = () => {
@@ -72,134 +53,77 @@ export default function SplashScreen() {
   return (
     <ResponsiveContainer style={styles.container}>
       <View style={styles.screenInner}>
-        {/* Top Header Wordmark from Figma Image 2 */}
+        {/* Brand Wordmark */}
         <View style={styles.brandHeader}>
           <View style={styles.brandRow}>
-            <Text style={styles.macraText}>macra</Text>
-            <View style={styles.leafDot} />
+            <Text style={styles.brandTitle}>macra</Text>
+            <View style={styles.brandDot} />
           </View>
-          <Text style={styles.riderText}>Rider</Text>
+          <Text style={styles.brandSubtitle}>Rider Console</Text>
         </View>
 
-        {/* Center Illustration Frame matching Figma Image 2 */}
-        <View style={styles.illustrationCard}>
-          {/* Skyline Silhouette Backdrop */}
-          <View style={styles.skylineBackdrop}>
-            <View style={[styles.building, { height: 110, width: 44, left: 18 }]} />
-            <View style={[styles.building, { height: 150, width: 62, left: 66 }]} />
-            <View style={[styles.building, { height: 130, width: 56, left: 134 }]} />
-            <View style={[styles.building, { height: 160, width: 68, left: 196 }]} />
-            <View style={[styles.building, { height: 95, width: 48, left: 270 }]} />
+        {/* Dispatch Visual Card */}
+        <Animated.View
+          style={[
+            styles.visualCard,
+            {
+              opacity: fadeAnim,
+              transform: [{ translateY: slideAnim }],
+            },
+          ]}>
+          {/* Subtle grid backdrop */}
+          <View style={styles.gridContainer}>
+            <View style={styles.gridLineHorizontal1} />
+            <View style={styles.gridLineHorizontal2} />
+            <View style={styles.gridLineVertical1} />
+            <View style={styles.gridLineVertical2} />
           </View>
 
-          {/* Animated Courier on Scooter */}
-          <Animated.View
-            style={[
-              styles.scooterWrapper,
-              {
-                transform: [
-                  { translateX: scooterTranslateX },
-                  { translateY: floatAnim },
-                ],
-              },
-            ]}>
-            {Platform.OS === 'web' ? (
-              <ScooterSvg />
-            ) : (
-              <ScooterSvg />
-            )}
-          </Animated.View>
+          {/* Logistics route node graphic */}
+          <View style={styles.routeGraphic}>
+            <View style={styles.hubNode}>
+              <View style={styles.hubInner} />
+            </View>
+            <View style={styles.routePath} />
+            <View style={styles.stopNode}>
+              <Text style={styles.stopText}>1</Text>
+            </View>
+            <View style={styles.routePathDashed} />
+            <View style={[styles.stopNode, styles.stopNodeSecondary]}>
+              <Text style={styles.stopTextSecondary}>2</Text>
+            </View>
+          </View>
 
-          {/* Road / Ground Track */}
-          <View style={styles.roadTrack} />
-        </View>
-
-        {/* Tagline from Figma Image 2 */}
-        <Animated.View style={[styles.textBlock, { opacity: fadeAnim }]}>
-          <Text style={styles.taglineDelivering}>Delivering</Text>
-          <Text style={styles.taglineHomes}>Macra to Homes</Text>
-
-          {/* Carousel Pagination Dots from Figma Image 2 */}
-          <View style={styles.paginationRow}>
-            <View style={[styles.pageDot, styles.pageDotActive]} />
-            <View style={styles.pageDot} />
-            <View style={styles.pageDot} />
+          {/* Dispatch Badge */}
+          <View style={styles.dispatchPill}>
+            <View style={styles.liveDot} />
+            <Text style={styles.dispatchPillText}>Dispatch network active · Madhapur</Text>
           </View>
         </Animated.View>
 
-        {/* Primary Call to Action */}
+        {/* Text Block */}
+        <View style={styles.textBlock}>
+          <Text style={[styles.taglinePrimary, Typography.h1]}>
+            Delivering hot meals to homes
+          </Text>
+          <Text style={[styles.taglineSub, Typography.body]}>
+            Batched pickups, turn-by-turn routing, and instant verification for Macra delivery partners.
+          </Text>
+        </View>
+
+        {/* Primary CTA */}
         <View style={styles.ctaRow}>
           <Button
-            title="Get Started"
+            title="Get started"
+            onPress={handleContinue}
             size="lg"
             fullWidth
-            onPress={handleContinue}
           />
         </View>
       </View>
     </ResponsiveContainer>
   );
 }
-
-function ScooterSvg() {
-  if (Platform.OS === 'web') {
-    return (
-      <svg width="250" height="170" viewBox="0 0 250 170" fill="none">
-        {/* Rider Helmet */}
-        <circle cx="118" cy="46" r="16" fill="#FF2B85" />
-        {/* Face & Ear */}
-        <circle cx="120" cy="52" r="9" fill="#D3A78C" />
-        <path d="M106 44h22a14 14 0 0 1 14 14v2h-36z" fill="#E61A72" />
-
-        {/* Rider Torso & Arms */}
-        <path d="M104 62l22-2 36 28-9 8-32-20-8 26-16-4 7-36z" fill="#FF2B85" />
-        {/* Rider Legs */}
-        <path d="M110 98l18 26 22 2v8h-30l-16-30 6-6z" fill="#17191C" />
-
-        {/* Scooter Handlebar */}
-        <rect x="148" y="78" width="30" height="5" rx="2" fill="#17191C" />
-
-        {/* Macra Thermal Delivery Bag on back */}
-        <rect x="22" y="66" width="50" height="48" rx="8" fill="#FF2B85" />
-        {/* "M" Monogram on Bag */}
-        <path d="M37 98V80l10 11 10-11v18" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-
-        {/* Scooter Body / Chassis */}
-        <path d="M46 112c0-14 14-24 30-24l30 2 24 16 38-34 18 36-14 36h-84c-18 0-42-12-42-32z" fill="#FF2B85" />
-        {/* Scooter Front Shield */}
-        <path d="M168 84l22 42h-18l-18-42z" fill="#E61A72" />
-
-        {/* Rear Wheel */}
-        <circle cx="52" cy="138" r="20" fill="#17191C" />
-        <circle cx="52" cy="138" r="11" fill="#FFFFFF" />
-        <circle cx="52" cy="138" r="4" fill="#FF2B85" />
-
-        {/* Front Wheel */}
-        <circle cx="198" cy="138" r="20" fill="#17191C" />
-        <circle cx="198" cy="138" r="11" fill="#FFFFFF" />
-        <circle cx="198" cy="138" r="4" fill="#FF2B85" />
-      </svg>
-    );
-  }
-
-  return (
-    <View style={scooterFallbackStyles.nativeBox}>
-      <Text style={scooterFallbackStyles.emoji}>🛵</Text>
-    </View>
-  );
-}
-
-const scooterFallbackStyles = StyleSheet.create({
-  nativeBox: {
-    width: 250,
-    height: 170,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emoji: {
-    fontSize: 90,
-  },
-});
 
 const styles = StyleSheet.create({
   container: {
@@ -223,104 +147,172 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     position: 'relative',
   },
-  macraText: {
-    fontSize: 42,
-    fontWeight: '900',
-    color: '#FF2B85',
-    letterSpacing: -1,
+  brandTitle: {
+    fontSize: 34,
+    fontWeight: '600',
+    color: Palette.ink,
+    letterSpacing: -0.6,
   },
-  leafDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#FF2B85',
+  brandDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: Palette.accent,
     position: 'absolute',
-    top: 4,
+    top: 6,
     right: -10,
   },
-  riderText: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#17191C',
-    marginTop: -2,
+  brandSubtitle: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: Palette.muted,
+    marginTop: 2,
     letterSpacing: 0.2,
   },
-  illustrationCard: {
+  visualCard: {
     width: '100%',
-    height: 240,
-    backgroundColor: '#FFF0F7',
-    borderRadius: Radius.xl,
+    height: 220,
+    backgroundColor: Palette.white,
+    borderRadius: Radius.lg,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
     borderWidth: 1,
-    borderColor: '#FFCAE4',
+    borderColor: Palette.line,
     marginVertical: Spacing.lg,
   },
-  skylineBackdrop: {
+  gridContainer: {
     position: 'absolute',
-    bottom: 30,
+    top: 0,
     left: 0,
     right: 0,
-    height: 170,
-  },
-  building: {
-    position: 'absolute',
     bottom: 0,
-    backgroundColor: '#FFE0EE',
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 6,
   },
-  scooterWrapper: {
+  gridLineHorizontal1: {
+    position: 'absolute',
+    top: '33%',
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: Palette.slate100,
+  },
+  gridLineHorizontal2: {
+    position: 'absolute',
+    top: '66%',
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: Palette.slate100,
+  },
+  gridLineVertical1: {
+    position: 'absolute',
+    left: '33%',
+    top: 0,
+    bottom: 0,
+    width: 1,
+    backgroundColor: Palette.slate100,
+  },
+  gridLineVertical2: {
+    position: 'absolute',
+    left: '66%',
+    top: 0,
+    bottom: 0,
+    width: 1,
+    backgroundColor: Palette.slate100,
+  },
+  routeGraphic: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    zIndex: 2,
+    marginBottom: 20,
+  },
+  hubNode: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Palette.slate900,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 3,
-    marginTop: 10,
   },
-  roadTrack: {
+  hubInner: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: Palette.white,
+  },
+  routePath: {
+    width: 48,
+    height: 2,
+    backgroundColor: Palette.slate900,
+  },
+  stopNode: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: Palette.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stopText: {
+    color: Palette.white,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  routePathDashed: {
+    width: 48,
+    height: 2,
+    backgroundColor: Palette.slate300,
+  },
+  stopNodeSecondary: {
+    backgroundColor: Palette.white,
+    borderWidth: 1.5,
+    borderColor: Palette.slate400,
+  },
+  stopTextSecondary: {
+    color: Palette.slate700,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  dispatchPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Palette.slate50,
+    borderWidth: 1,
+    borderColor: Palette.line,
+    borderRadius: Radius.full,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
     position: 'absolute',
-    bottom: 18,
-    left: 0,
-    right: 0,
-    height: 3,
-    backgroundColor: '#FFCAE4',
+    bottom: 16,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Palette.emerald600,
+  },
+  dispatchPillText: {
+    fontSize: 12,
+    color: Palette.inkSecondary,
+    fontWeight: '500',
   },
   textBlock: {
     alignItems: 'center',
     marginVertical: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
   },
-  taglineDelivering: {
-    fontSize: 28,
-    fontWeight: '800',
+  taglinePrimary: {
     color: Palette.ink,
     textAlign: 'center',
-    letterSpacing: -0.4,
+    marginBottom: 8,
   },
-  taglineHomes: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: Palette.ink,
+  taglineSub: {
+    color: Palette.muted,
     textAlign: 'center',
-    letterSpacing: -0.4,
-    marginTop: 2,
-  },
-  paginationRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 16,
-    alignItems: 'center',
-  },
-  pageDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#FFCAE4',
-  },
-  pageDotActive: {
-    width: 18,
-    backgroundColor: Palette.primary,
-    borderRadius: 4,
+    lineHeight: 22,
+    maxWidth: 320,
   },
   ctaRow: {
     width: '100%',

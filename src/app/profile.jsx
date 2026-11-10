@@ -5,7 +5,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
@@ -20,7 +19,6 @@ import {
 } from '@/components/ui';
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
-import { Shadows } from '@/constants/shadows';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useAuth } from '@/context/AuthContext';
@@ -47,12 +45,11 @@ export default function ProfileScreen() {
         scrollable={true}
         header={
           <Header
-            stage="12 / 12 · RIDER JOURNEY"
-            title="Your profile"
-            subtitle="A-072 completed at 12:56 PM · Both orders delivered. You’re ready for what’s next."
+            title="Partner profile"
+            subtitle={`${currentRider.serviceZone} · Shift console`}
             rightAction={
               <Badge
-                label="VERIFIED RIDER"
+                label="Verified partner"
                 variant="accepted"
                 dot
                 size="sm"
@@ -61,236 +58,230 @@ export default function ProfileScreen() {
           />
         }>
         <View style={styles.content}>
-        {/* Profile Card Header from Figma */}
-        <Card variant="highlighted" padding="lg" style={styles.profileCard}>
-          <View style={styles.profileRow}>
-            <View style={styles.avatarBig}>
-              <Text style={styles.avatarText}>{currentRider.initials || 'AR'}</Text>
-              <View
-                style={[
-                  styles.onlineBadgeDot,
-                  { backgroundColor: isOnline ? Palette.primary : Palette.muted },
-                ]}
-              />
-            </View>
-
-            <View style={styles.profileInfoCol}>
-              <Text style={[styles.riderName, Typography.h2]}>{currentRider.name}</Text>
-              <Text style={[styles.riderId, Typography.caption]}>
-                Rider ID {currentRider.id} · {currentRider.city}
-              </Text>
-
-              <View style={styles.ratingBadge}>
-                <Text style={styles.starGlyph}>★</Text>
-                <Text style={styles.ratingNum}>{currentRider.rating}</Text>
-                <Text style={styles.ratingCount}>({currentRider.totalDeliveries} trips)</Text>
-              </View>
-            </View>
-          </View>
-        </Card>
-
-        {/* Availability Section from Figma */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionTitle, Typography.h3]}>Availability</Text>
-        </View>
-
-        <Card variant="flat" padding="md" style={styles.cardSpacing}>
-          <View style={styles.availabilityRow}>
-            <View style={styles.availabilityCol}>
-              <View style={styles.statusDotRow}>
+          {/* Profile Card Header */}
+          <Card variant="flat" padding="lg" style={styles.profileCard}>
+            <View style={styles.profileRow}>
+              <View style={styles.avatarBig}>
+                <Text style={styles.avatarText}>{currentRider.initials || 'AR'}</Text>
                 <View
                   style={[
-                    styles.statusDot,
-                    { backgroundColor: isOnline ? Palette.primary : Palette.muted },
+                    styles.onlineBadgeDot,
+                    { backgroundColor: isOnline ? Palette.emerald600 : Palette.slate400 },
                   ]}
                 />
-                <Text style={styles.availabilityStatus}>
-                  {isOnline ? 'Online · Ready for assignments' : 'Offline · On break'}
-                </Text>
               </View>
-              <Text style={styles.shiftHoursText}>
-                Today’s shift · {currentRider.shiftHours}
-              </Text>
+
+              <View style={styles.profileInfoCol}>
+                <Text style={[styles.riderName, Typography.h2]}>{currentRider.name}</Text>
+                <Text style={[styles.riderId, Typography.caption]}>
+                  Partner ID {currentRider.id} · {currentRider.city}
+                </Text>
+
+                <View style={styles.ratingBadge}>
+                  <Icon name="star" size={13} color={Palette.amber500} />
+                  <Text style={styles.ratingNum}>{currentRider.rating}</Text>
+                  <Text style={styles.ratingCount}>({currentRider.totalDeliveries} trips)</Text>
+                </View>
+              </View>
             </View>
-
-            {/* Custom interactive toggle without browser/native green tints */}
-            <Pressable
-              onPress={() => setIsOnline(!isOnline)}
-              hitSlop={8}
-              style={[
-                styles.customSwitchTrack,
-                { backgroundColor: isOnline ? Palette.primary : '#E5E7EB' },
-              ]}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: isOnline }}
-              accessibilityLabel="Rider availability switch">
-              <View
-                style={[
-                  styles.customSwitchThumb,
-                  isOnline ? styles.customSwitchThumbOn : styles.customSwitchThumbOff,
-                ]}
-              />
-            </Pressable>
-          </View>
-        </Card>
-
-        {/* Rider Details Section from Figma */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionTitle, Typography.h3]}>Rider details</Text>
-          <Pressable onPress={() => alert('Edit profile is managed by your Hub Lead.')}>
-            <Text style={styles.editAction}>Edit</Text>
-          </Pressable>
-        </View>
-
-        <Card variant="flat" padding="md" style={styles.cardSpacing}>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Mobile number</Text>
-            <Text style={styles.detailValue}>{currentRider.phone}</Text>
-          </View>
-          <View style={styles.rowDivider} />
-
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Service zone</Text>
-            <Text style={styles.detailValue}>{currentRider.serviceZone}</Text>
-          </View>
-          <View style={styles.rowDivider} />
-
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Vehicle</Text>
-            <Text style={styles.detailValue}>{currentRider.vehicleModel}</Text>
-          </View>
-          <View style={styles.rowDivider} />
-
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Registration</Text>
-            <Text style={styles.detailValue}>{currentRider.vehicleRegistration}</Text>
-          </View>
-          <View style={styles.rowDivider} />
-
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>
-              Emergency contact · {currentRider.emergencyContact.name}
-            </Text>
-            <Text style={styles.detailValue}>{currentRider.emergencyContact.phone}</Text>
-          </View>
-        </Card>
-
-        {/* Today's History from Figma */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionTitle, Typography.h3]}>Today’s history</Text>
-          <Text style={styles.historySummaryText}>
-            {currentRider.todayMetrics.delivered} delivered · 4 completed assignments · 0 active orders
-          </Text>
-        </View>
-
-        <View style={styles.historyList}>
-          {/* Active completed batch A-072 */}
-          <Card variant="highlighted" padding="md" style={styles.historyCard}>
-            <View style={styles.historyTopRow}>
-              <Text style={styles.historyKitchen}>Green Table Kitchen</Text>
-              <Badge label="DELIVERED" variant="completed" size="sm" />
-            </View>
-            <Text style={styles.historyMeta}>A-072 · 2 orders · 12:56 PM</Text>
-            <Text style={styles.historyOrderIds}>#MR-1042 · #MR-1043</Text>
           </Card>
 
-          {/* Past completed batches from Figma */}
-          {mockCompletedAssignments.map((asg) => (
-            <Card key={asg.id} variant="flat" padding="md" style={styles.historyCard}>
-              <View style={styles.historyTopRow}>
-                <Text style={styles.historyKitchen}>{asg.kitchen}</Text>
-                <Badge label="DELIVERED" variant="completed" size="sm" />
+          {/* Availability Section */}
+          <View style={styles.sectionHeaderRow}>
+            <Text style={[styles.sectionTitle, Typography.h3]}>Shift availability</Text>
+          </View>
+
+          <Card variant="flat" padding="md" style={styles.cardSpacing}>
+            <View style={styles.availabilityRow}>
+              <View style={styles.availabilityCol}>
+                <View style={styles.statusDotRow}>
+                  <View
+                    style={[
+                      styles.statusDot,
+                      { backgroundColor: isOnline ? Palette.emerald600 : Palette.slate400 },
+                    ]}
+                  />
+                  <Text style={styles.availabilityStatus}>
+                    {isOnline ? 'Online · Receiving assignments' : 'Offline · Shift paused'}
+                  </Text>
+                </View>
+                <Text style={styles.shiftHoursText}>
+                  Scheduled shift · {currentRider.shiftHours}
+                </Text>
               </View>
-              <Text style={styles.historyMeta}>
-                {asg.id} · {asg.ordersCount} orders · {asg.completedAt}
-              </Text>
-              <Text style={styles.historyOrderIds}>{asg.orderIds.join(' · ')}</Text>
-            </Card>
-          ))}
-        </View>
 
-        {/* Support & Logout Section */}
-        <Card variant="flat" padding="md" style={styles.supportCard}>
-          <Pressable
-            onPress={() => alert('Macra Support Hotline: Calling 080 4123 8920...')}
-            style={styles.supportRow}>
-            <View>
-              <Text style={[styles.supportTitle, Typography.bodyBold]}>Rider support</Text>
-              <Text style={styles.supportSub}>Help with orders, your shift or account</Text>
+              <Pressable
+                onPress={() => setIsOnline(!isOnline)}
+                hitSlop={8}
+                style={[
+                  styles.customSwitchTrack,
+                  { backgroundColor: isOnline ? Palette.emerald600 : Palette.slate300 },
+                ]}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: isOnline }}
+                accessibilityLabel="Partner availability switch">
+                <View
+                  style={[
+                    styles.customSwitchThumb,
+                    isOnline ? styles.customSwitchThumbOn : styles.customSwitchThumbOff,
+                  ]}
+                />
+              </Pressable>
             </View>
-            <Icon name="chevron-right" size={16} color={Palette.muted} />
-          </Pressable>
-        </Card>
+          </Card>
 
-        {/* Logout Action Button */}
-        <View style={styles.logoutWrapper}>
-          <Button
-            title="Log out"
-            variant="destructive"
-            size="lg"
-            fullWidth
-            onPress={() => setShowLogoutModal(true)}
-            leftIcon={<Icon name="power" size={16} color={Palette.redError} />}
-          />
-          <Text style={styles.versionText}>Macra Rider · v1.0.0</Text>
+          {/* Partner Details Section */}
+          <View style={styles.sectionHeaderRow}>
+            <Text style={[styles.sectionTitle, Typography.h3]}>Account details</Text>
+          </View>
+
+          <Card variant="flat" padding="md" style={styles.cardSpacing}>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Mobile number</Text>
+              <Text style={styles.detailValue}>{currentRider.phone}</Text>
+            </View>
+            <View style={styles.rowDivider} />
+
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Zone assignment</Text>
+              <Text style={styles.detailValue}>{currentRider.serviceZone}</Text>
+            </View>
+            <View style={styles.rowDivider} />
+
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Vehicle</Text>
+              <Text style={styles.detailValue}>{currentRider.vehicleModel}</Text>
+            </View>
+            <View style={styles.rowDivider} />
+
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Registration</Text>
+              <Text style={styles.detailValue}>{currentRider.vehicleRegistration}</Text>
+            </View>
+            <View style={styles.rowDivider} />
+
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>
+                Emergency contact · {currentRider.emergencyContact.name}
+              </Text>
+              <Text style={styles.detailValue}>{currentRider.emergencyContact.phone}</Text>
+            </View>
+          </Card>
+
+          {/* Today's History */}
+          <View style={styles.sectionHeaderRow}>
+            <Text style={[styles.sectionTitle, Typography.h3]}>Today’s completions</Text>
+            <Text style={styles.historySummaryText}>
+              {currentRider.todayMetrics.delivered} delivered · 4 assignments
+            </Text>
+          </View>
+
+          <View style={styles.historyList}>
+            {/* Active completed batch A-072 */}
+            <Card variant="flat" padding="md" style={styles.historyCard}>
+              <View style={styles.historyTopRow}>
+                <Text style={styles.historyKitchen}>Green Table Kitchen</Text>
+                <Badge label="Delivered" variant="completed" size="sm" />
+              </View>
+              <Text style={styles.historyMeta}>A-072 · 2 orders · 12:56 PM</Text>
+              <Text style={styles.historyOrderIds}>#MR-1042 · #MR-1043</Text>
+            </Card>
+
+            {mockCompletedAssignments.map((asg) => (
+              <Card key={asg.id} variant="flat" padding="md" style={styles.historyCard}>
+                <View style={styles.historyTopRow}>
+                  <Text style={styles.historyKitchen}>{asg.kitchen}</Text>
+                  <Badge label="Delivered" variant="completed" size="sm" />
+                </View>
+                <Text style={styles.historyMeta}>
+                  {asg.id} · {asg.ordersCount} orders · {asg.completedAt}
+                </Text>
+                <Text style={styles.historyOrderIds}>{asg.orderIds.join(' · ')}</Text>
+              </Card>
+            ))}
+          </View>
+
+          {/* Support Section */}
+          <Card variant="flat" padding="md" style={styles.supportCard}>
+            <Pressable
+              onPress={() => alert('Macra Partner Support: 080 4123 8920')}
+              style={styles.supportRow}>
+              <View>
+                <Text style={[styles.supportTitle, Typography.bodyBold]}>Partner support</Text>
+                <Text style={styles.supportSub}>Dispute resolution, shift queries and safety hotline</Text>
+              </View>
+              <Icon name="chevron-right" size={16} color={Palette.muted} />
+            </Pressable>
+          </Card>
+
+          {/* Logout Action */}
+          <View style={styles.logoutWrapper}>
+            <Button
+              title="Sign out of shift"
+              variant="destructive"
+              size="lg"
+              fullWidth
+              onPress={() => setShowLogoutModal(true)}
+              leftIcon={<Icon name="power" size={16} color={Palette.redError} />}
+            />
+            <Text style={styles.versionText}>Macra Rider · Console v1.0.0</Text>
+          </View>
         </View>
-      </View>
-    </ResponsiveContainer>
+      </ResponsiveContainer>
 
-    {/* Logout Confirmation Modal */}
-    <Modal
-      visible={showLogoutModal}
-      transparent={true}
-      animationType="fade"
-      statusBarTranslucent={true}
-      onRequestClose={() => setShowLogoutModal(false)}>
-      <Pressable
-        style={styles.modalBackdrop}
-        onPress={() => setShowLogoutModal(false)}>
+      {/* Logout Confirmation Modal */}
+      <Modal
+        visible={showLogoutModal}
+        transparent={true}
+        animationType="fade"
+        statusBarTranslucent={true}
+        onRequestClose={() => setShowLogoutModal(false)}>
         <Pressable
-          style={styles.modalCard}
-          onPress={(e) => {
-            if (Platform.OS === 'web') {
-              e?.stopPropagation?.();
-            }
-          }}>
-          <View style={styles.modalIconBox}>
-            <Icon name="power" size={24} color={Palette.redError} />
-          </View>
+          style={styles.modalBackdrop}
+          onPress={() => setShowLogoutModal(false)}>
+          <Pressable
+            style={styles.modalDialog}
+            onPress={(e) => e.stopPropagation()}>
+            <View style={styles.powerCircle}>
+              <Icon name="power" size={24} color={Palette.redError} />
+            </View>
 
-          <Text style={[styles.modalTitle, Typography.h2]}>Log out of Rider?</Text>
-          <Text style={styles.modalDescription}>
-            Are you sure you want to end your session? Your status will be set to offline and active shift paused.
-          </Text>
+            <Text style={[styles.dialogTitle, Typography.h2]}>End active session?</Text>
+            <Text style={styles.dialogDescription}>
+              Signing out pauses your current shift and sets your status to offline.
+            </Text>
 
-          <View style={styles.modalButtons}>
-            <Button
-              title="Log out"
-              variant="primary"
-              size="lg"
-              fullWidth
-              onPress={handleConfirmLogout}
-              style={{ backgroundColor: Palette.redError }}
-            />
-            <Button
-              title="Cancel"
-              variant="outline"
-              size="lg"
-              fullWidth
-              onPress={() => setShowLogoutModal(false)}
-            />
-          </View>
+            <View style={styles.dialogActions}>
+              <Button
+                title="Sign out"
+                variant="destructive"
+                size="lg"
+                fullWidth
+                onPress={handleConfirmLogout}
+              />
+              <Button
+                title="Cancel"
+                variant="outline"
+                size="lg"
+                fullWidth
+                onPress={() => setShowLogoutModal(false)}
+              />
+            </View>
+          </Pressable>
         </Pressable>
-      </Pressable>
-    </Modal>
-  </View>
+      </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  rootWrapper: {
+    flex: 1,
+    position: 'relative',
+  },
   content: {
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
+    paddingTop: Spacing.md,
     paddingBottom: Spacing.massive,
   },
   profileCard: {
@@ -299,28 +290,25 @@ const styles = StyleSheet.create({
   profileRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
   },
   avatarBig: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: Palette.ink,
+    width: 52,
+    height: 52,
+    borderRadius: Radius.full,
+    backgroundColor: Palette.slate900,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    borderWidth: 2,
-    borderColor: Palette.primary,
   },
   avatarText: {
     color: Palette.white,
-    fontSize: 22,
-    fontWeight: '800',
+    fontWeight: '600',
+    fontSize: 18,
   },
   onlineBadgeDot: {
     position: 'absolute',
-    bottom: 2,
-    right: 2,
+    bottom: 0,
+    right: 0,
     width: 14,
     height: 14,
     borderRadius: 7,
@@ -328,6 +316,7 @@ const styles = StyleSheet.create({
     borderColor: Palette.white,
   },
   profileInfoCol: {
+    marginLeft: 14,
     flex: 1,
   },
   riderName: {
@@ -335,46 +324,36 @@ const styles = StyleSheet.create({
   },
   riderId: {
     color: Palette.muted,
-    marginTop: 2,
+    marginTop: 1,
   },
   ratingBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: Radius.pill,
-    alignSelf: 'flex-start',
     marginTop: 6,
   },
-  starGlyph: {
-    color: '#D97706',
-    fontSize: 12,
-  },
   ratingNum: {
-    color: '#B45309',
-    fontWeight: '700',
-    fontSize: 12,
+    fontSize: 13,
+    fontWeight: '600',
+    color: Palette.ink,
+    fontVariant: ['tabular-nums'],
   },
   ratingCount: {
-    color: '#B45309',
-    fontSize: 11,
+    ...Typography.caption,
+    color: Palette.muted,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
     justifyContent: 'space-between',
-    marginBottom: Spacing.sm,
-    marginTop: Spacing.xs,
+    alignItems: 'baseline',
+    marginBottom: Spacing.xs,
   },
   sectionTitle: {
     color: Palette.ink,
   },
-  editAction: {
-    ...Typography.bodyBold,
-    color: Palette.primary,
-    fontSize: 13,
+  historySummaryText: {
+    ...Typography.caption,
+    color: Palette.muted,
   },
   cardSpacing: {
     marginBottom: Spacing.lg,
@@ -384,30 +363,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  customSwitchTrack: {
-    width: 48,
-    height: 28,
-    borderRadius: 14,
-    padding: 2,
-    justifyContent: 'center',
-  },
-  customSwitchThumb: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: Palette.white,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1.5 },
-    shadowOpacity: 0.18,
-    shadowRadius: 2,
-    elevation: 3,
-  },
-  customSwitchThumbOn: {
-    alignSelf: 'flex-end',
-  },
-  customSwitchThumbOff: {
-    alignSelf: 'flex-start',
-  },
   availabilityCol: {
     flex: 1,
   },
@@ -415,74 +370,93 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 2,
   },
   statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
   },
   availabilityStatus: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '500',
     color: Palette.ink,
   },
   shiftHoursText: {
     ...Typography.caption,
     color: Palette.muted,
+    marginTop: 2,
+  },
+  customSwitchTrack: {
+    width: 44,
+    height: 24,
+    borderRadius: 12,
+    padding: 2,
+    justifyContent: 'center',
+  },
+  customSwitchThumb: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: Palette.white,
+  },
+  customSwitchThumbOn: {
+    alignSelf: 'flex-end',
+  },
+  customSwitchThumbOff: {
+    alignSelf: 'flex-start',
   },
   detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     paddingVertical: 4,
   },
   detailLabel: {
-    ...Typography.caption,
+    fontSize: 13,
     color: Palette.muted,
   },
   detailValue: {
-    ...Typography.bodyBold,
+    fontSize: 13,
+    fontWeight: '500',
     color: Palette.ink,
-    marginTop: 2,
-    fontSize: 14,
+    fontVariant: ['tabular-nums'],
   },
   rowDivider: {
     height: 1,
     backgroundColor: Palette.line,
-    marginVertical: Spacing.xs,
-  },
-  historySummaryText: {
-    ...Typography.caption,
-    color: Palette.muted,
-    marginBottom: Spacing.sm,
+    marginVertical: 8,
   },
   historyList: {
-    gap: Spacing.sm,
-    marginBottom: Spacing.xl,
+    gap: 8,
+    marginBottom: Spacing.lg,
   },
   historyCard: {
-    backgroundColor: Palette.white,
+    marginBottom: Spacing.xs,
   },
   historyTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 4,
   },
   historyKitchen: {
-    ...Typography.bodyBold,
+    fontSize: 14,
+    fontWeight: '600',
     color: Palette.ink,
   },
   historyMeta: {
     ...Typography.caption,
     color: Palette.muted,
-    marginTop: 2,
   },
   historyOrderIds: {
     fontSize: 12,
-    fontWeight: '700',
-    color: Palette.primary,
+    fontWeight: '500',
+    color: Palette.accent,
+    fontVariant: ['tabular-nums'],
     marginTop: 2,
   },
   supportCard: {
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.xl,
   },
   supportRow: {
     flexDirection: 'row',
@@ -498,21 +472,16 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   logoutWrapper: {
-    marginTop: Spacing.sm,
-    marginBottom: Spacing.xxl,
+    gap: 10,
+    alignItems: 'center',
   },
   versionText: {
     ...Typography.caption,
     color: Palette.muted,
-    textAlign: 'center',
-    marginTop: Spacing.sm,
-  },
-  rootWrapper: {
-    flex: 1,
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(23, 25, 28, 0.72)',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.xl,
@@ -523,51 +492,45 @@ const styles = StyleSheet.create({
         left: 0,
         right: 0,
         bottom: 0,
+        zIndex: 999999,
         width: '100vw',
         height: '100vh',
-        zIndex: 999999,
-        cursor: 'default',
-      },
-      default: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
       },
     }),
   },
-  modalCard: {
+  modalDialog: {
     width: '100%',
-    maxWidth: 380,
+    maxWidth: 360,
     backgroundColor: Palette.white,
     borderRadius: Radius.xl,
     padding: Spacing.xl,
     alignItems: 'center',
-    ...Shadows.card,
+    borderWidth: 1,
+    borderColor: Palette.line,
   },
-  modalIconBox: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: Palette.redBg,
+  powerCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: Radius.full,
+    backgroundColor: Palette.redSoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Spacing.md,
   },
-  modalTitle: {
+  dialogTitle: {
     color: Palette.ink,
     textAlign: 'center',
-    marginBottom: Spacing.xs,
+    marginBottom: 6,
   },
-  modalDescription: {
-    ...Typography.bodyMedium,
+  dialogDescription: {
+    ...Typography.body,
     color: Palette.muted,
     textAlign: 'center',
     marginBottom: Spacing.xl,
+    lineHeight: 20,
   },
-  modalButtons: {
+  dialogActions: {
     width: '100%',
-    gap: Spacing.sm,
+    gap: 8,
   },
 });

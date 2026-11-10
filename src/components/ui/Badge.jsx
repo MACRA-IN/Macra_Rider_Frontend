@@ -11,23 +11,38 @@ const VARIANTS = {
     border: '#FDE68A',
   },
   accepted: {
-    bg: Palette.pastelPetal,
-    text: Palette.primary,
-    border: '#FFB8DC',
+    bg: '#F1F5F9',
+    text: Palette.ink,
+    border: Palette.line,
   },
   ongoing: {
-    bg: Palette.pastelPetal,
+    bg: Palette.accentTint,
     text: Palette.primary,
-    border: '#FFB8DC',
+    border: '#FECDD3',
   },
   ready: {
-    bg: Palette.pastelPetal,
+    bg: Palette.accentTint,
     text: Palette.primary,
-    border: '#FFB8DC',
+    border: '#FECDD3',
   },
   completed: {
-    bg: '#F3F4F6',
+    bg: '#F1F5F9',
     text: Palette.muted,
+    border: Palette.line,
+  },
+  delivered: {
+    bg: Palette.onlineBg,
+    text: Palette.onlineIndicator,
+    border: '#A7F3D0',
+  },
+  online: {
+    bg: Palette.onlineBg,
+    text: Palette.onlineIndicator,
+    border: '#A7F3D0',
+  },
+  offline: {
+    bg: '#F1F5F9',
+    text: Palette.subtle,
     border: Palette.line,
   },
   error: {
@@ -35,23 +50,8 @@ const VARIANTS = {
     text: Palette.redError,
     border: '#FECACA',
   },
-  online: {
-    bg: Palette.pastelPetal,
-    text: Palette.primary,
-    border: '#FFB8DC',
-  },
-  offline: {
-    bg: '#F3F4F6',
-    text: Palette.muted,
-    border: Palette.line,
-  },
-  brand: {
-    bg: Palette.pastelPetal,
-    text: Palette.primary,
-    border: '#FFB8DC',
-  },
   default: {
-    bg: '#F3F4F6',
+    bg: '#F1F5F9',
     text: Palette.muted,
     border: Palette.line,
   },
@@ -76,7 +76,7 @@ export function Badge({
           backgroundColor: currentVariant.bg,
           borderColor: currentVariant.border,
           paddingVertical: isSm ? 2 : 4,
-          paddingHorizontal: isSm ? 8 : 10,
+          paddingHorizontal: isSm ? 6 : 8,
         },
         style,
       ]}>
@@ -111,16 +111,16 @@ const styles = StyleSheet.create({
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: Radius.pill,
+    borderRadius: Radius.sm,
     borderWidth: 1,
     alignSelf: 'flex-start',
   },
   dot: {
-    borderRadius: Radius.pill,
+    borderRadius: 3,
     marginRight: 6,
   },
   text: {
-    fontWeight: '700',
-    letterSpacing: 0.3,
+    fontWeight: '500',
+    letterSpacing: 0,
   },
 });
