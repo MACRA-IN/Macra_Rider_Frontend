@@ -342,12 +342,12 @@ export const LocationService = {
   async _resolveAddress(lat, lng) {
     try {
       if (Platform.OS === 'web') {
-        // Reverse geocoding via OpenStreetMap Nominatim
+        // Reverse geocoding in English via Nominatim with accept-language=en
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 4000);
 
         const res = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=en`,
           {
             signal: controller.signal,
             headers: { Accept: 'application/json' },
@@ -359,16 +359,24 @@ export const LocationService = {
           const data = await res.json();
           const road =
             data.address?.road ||
+            data.address?.residential ||
+            data.address?.pedestrian;
+          const suburb =
             data.address?.suburb ||
             data.address?.neighbourhood ||
-            data.address?.residential;
+            data.address?.subdistrict ||
+            data.address?.city_district;
           const city =
             data.address?.city ||
             data.address?.town ||
-            data.address?.city_district ||
-            data.address?.state_district;
-          if (road) {
-            currentPosition.address = `${road}${city ? `, ${city}` : ''}`;
+            data.address?.state_district ||
+            data.address?.state;
+
+          const parts = [road, suburb, city].filter(Boolean);
+          if (parts.length > 0) {
+            currentPosition.address = parts.join(', ');
+            currentPosition.suburb = suburb || road || 'Local Zone';
+            currentPosition.city = city || '';
             this._broadcast();
             return;
           }
@@ -379,6 +387,8 @@ export const LocationService = {
           const parts = [geo.street, geo.name, geo.district, geo.city].filter(Boolean);
           if (parts.length > 0) {
             currentPosition.address = parts.join(', ');
+            currentPosition.suburb = geo.district || geo.name || 'Local Zone';
+            currentPosition.city = geo.city || '';
             this._broadcast();
             return;
           }

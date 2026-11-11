@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Linking,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -36,7 +37,7 @@ export default function KitchenPickupScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network } =
+  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network, suburb, city, address } =
     useRealtimeLocation();
 
   useEffect(() => {
@@ -50,6 +51,42 @@ export default function KitchenPickupScreen() {
     setLoading(false);
   };
 
+  const localizedKitchen = useMemo(() => {
+    if (!assignment?.kitchen) return null;
+    if (!coords) return assignment.kitchen;
+
+    const defaultKitchenCoords = assignment.kitchen.coordinates || {
+      latitude: 12.9784,
+      longitude: 77.6408,
+    };
+    const distToDefault = getDistanceTo(
+      defaultKitchenCoords.latitude,
+      defaultKitchenCoords.longitude
+    );
+
+    if (distToDefault && distToDefault > 25) {
+      const localLat = parseFloat((coords.latitude + 0.0075).toFixed(4));
+      const localLng = parseFloat((coords.longitude + 0.0065).toFixed(4));
+      const localArea = suburb || address?.split(',')?.[0]?.trim() || 'Central Zone';
+      const localCity = city || 'Hyderabad';
+
+      return {
+        ...assignment.kitchen,
+        name: assignment.kitchen.name,
+        location: `${localArea}, ${localCity}`,
+        address: `${localArea} Commercial Hub, ${localCity}`,
+        coordinates: {
+          latitude: localLat,
+          longitude: localLng,
+        },
+      };
+    }
+
+    return assignment.kitchen;
+  }, [coords, assignment, suburb, city, address, getDistanceTo]);
+
+  const kitchenToUse = localizedKitchen || assignment?.kitchen;
+
   const handleToggleCheck = async (orderId) => {
     setErrorMessage('');
     const updated = await OrdersService.toggleOrderBagCheck(assignment.id, orderId);
@@ -57,9 +94,9 @@ export default function KitchenPickupScreen() {
   };
 
   const handleOpenGps = () => {
-    const query = encodeURIComponent('Green Table Kitchen, 12th Main Road, Indiranagar, Bengaluru');
+    const query = encodeURIComponent(`${kitchenToUse?.name || 'Green Table Kitchen'}, ${kitchenToUse?.address || kitchenToUse?.location}`);
     Linking.openURL(`https://maps.google.com/?q=${query}`).catch(() => {
-      alert('Opening navigation to Green Table Kitchen...');
+      alert(`Opening navigation to ${kitchenToUse?.name}...`);
     });
   };
 
@@ -72,7 +109,7 @@ export default function KitchenPickupScreen() {
     if (result.success) {
       NotificationService.sendNotification({
         title: '🛵 Orders Picked Up · En Route',
-        body: `Collected from ${assignment.kitchen.name}. Heading to customer stops.`,
+        body: `Collected from ${kitchenToUse?.name || 'Kitchen'}. Heading to customer stops.`,
       }).catch(() => {});
 
       // Find the first picked order
@@ -102,12 +139,12 @@ export default function KitchenPickupScreen() {
   const checkedCount = checkedOrders.length;
   const canConfirm = checkedCount > 0;
 
-  const liveDistance = assignment?.kitchen?.coordinates
-    ? getDistanceTo(assignment.kitchen.coordinates.latitude, assignment.kitchen.coordinates.longitude)
-    : 1.8;
-  const liveEta = assignment?.kitchen?.coordinates
-    ? getEtaTo(assignment.kitchen.coordinates.latitude, assignment.kitchen.coordinates.longitude)
-    : 6;
+  const liveDistance = kitchenToUse?.coordinates && coords
+    ? getDistanceTo(kitchenToUse.coordinates.latitude, kitchenToUse.coordinates.longitude)
+    : 1.4;
+  const liveEta = kitchenToUse?.coordinates && coords
+    ? getEtaTo(kitchenToUse.coordinates.latitude, kitchenToUse.coordinates.longitude)
+    : 5;
 
   return (
     <ResponsiveContainer
@@ -158,11 +195,11 @@ export default function KitchenPickupScreen() {
             </View>
 
             <MapView
-              destination={assignment.kitchen.name}
-              district="INDIRANAGAR"
+              destination={kitchenToUse?.name || assignment.kitchen.name}
+              district={kitchenToUse?.location?.split(',')?.[0]?.trim()?.toUpperCase() || 'ZONE'}
               distanceKm={liveDistance}
               etaMinutes={liveEta}
-              targetCoords={assignment?.kitchen?.coordinates}
+              targetCoords={kitchenToUse?.coordinates}
               height={220}
               style={styles.mapSpacing}
             />
@@ -174,10 +211,10 @@ export default function KitchenPickupScreen() {
               </View>
 
               <Text style={[styles.kitchenName, Typography.h2]}>
-                {assignment.kitchen.name}
+                {kitchenToUse?.name || assignment.kitchen.name}
               </Text>
               <Text style={[styles.kitchenAddress, Typography.bodyMedium]}>
-                {assignment.kitchen.address}
+                {kitchenToUse?.address || assignment.kitchen.address}
               </Text>
 
               <View style={styles.etaBadgeRow}>

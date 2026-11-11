@@ -18,12 +18,13 @@ import { MapView } from './MapView';
 
 export function MiniMapView({
   destination = 'Green Table Kitchen',
-  district = 'INDIRANAGAR',
+  district = 'ZONE',
   targetCoords,
   onPressExpand,
   style,
 }) {
-  const { coords, accuracy, isLive, address, getDistanceTo, getEtaTo } = useRealtimeLocation();
+  const { coords, accuracy, isLive, address, suburb, city, getDistanceTo, getEtaTo } =
+    useRealtimeLocation();
 
   const distance = targetCoords && coords
     ? getDistanceTo(targetCoords.latitude, targetCoords.longitude)
@@ -50,13 +51,17 @@ export function MiniMapView({
     }
   };
 
+  const displayAddress = suburb && city
+    ? `${suburb}, ${city}`
+    : address || (coords ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}` : 'Acquiring satellite lock...');
+
   return (
     <Card variant="flat" padding="none" style={[styles.container, style]}>
       {/* Header bar */}
       <View style={styles.header}>
         <View style={styles.titleRow}>
           <View style={[styles.liveDot, !isLive && styles.liveDotSearching]} />
-          <Text style={styles.titleText}>LIVE GPS MINI MAP</Text>
+          <Text style={styles.titleText}>GOOGLE MAPS · LIVE RADAR</Text>
         </View>
 
         <View style={styles.accuracyChip}>
@@ -66,12 +71,12 @@ export function MiniMapView({
         </View>
       </View>
 
-      {/* Embedded Map */}
+      {/* Embedded Google Map */}
       <MapView
         destination={destination}
         district={district}
         targetCoords={targetCoords}
-        height={150}
+        height={155}
         isMini={true}
         showExternalLink={false}
       />
@@ -83,9 +88,7 @@ export function MiniMapView({
           <View style={styles.addressCol}>
             <Text style={styles.addressLabel}>LIVE RIDER POSITION</Text>
             <Text style={styles.addressValue} numberOfLines={1}>
-              {coords
-                ? address || `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`
-                : 'Acquiring satellite lock...'}
+              {displayAddress}
             </Text>
           </View>
         </View>
@@ -106,7 +109,7 @@ export function MiniMapView({
             style={({ pressed }) => [styles.navigateBtn, pressed && styles.navigateBtnPressed]}
             accessibilityRole="link"
             accessibilityLabel="Open live navigation in Google Maps">
-            <Text style={styles.navigateBtnText}>Navigate ↗</Text>
+            <Text style={styles.navigateBtnText}>Google Maps ↗</Text>
           </Pressable>
         </View>
       </View>

@@ -48,6 +48,8 @@ export function useRealtimeLocation() {
     location,
     coords: location?.coords || null,
     address: location?.address || '',
+    suburb: location?.suburb || '',
+    city: location?.city || '',
     isLive: Boolean(location?.isLive && location?.coords),
     isBackground: Boolean(location?.isBackground),
     accuracy: location?.coords?.accuracy || null,

@@ -16,14 +16,14 @@ export function MapView({
   destination = 'Green Table Kitchen',
   district = 'INDIRANAGAR',
   etaMinutes: defaultEta = 6,
-  distanceKm: defaultDistance = 1.8,
+  distanceKm: defaultDistance = 1.4,
   targetCoords,
   height = 200,
   isMini = false,
   showExternalLink = true,
   style,
 }) {
-  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network, address } =
+  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network, suburb, city } =
     useRealtimeLocation();
 
   // Dynamic distance computation if targetCoords is passed
@@ -35,8 +35,8 @@ export function MapView({
     ? getEtaTo(targetCoords.latitude, targetCoords.longitude)
     : defaultEta;
 
-  // External navigation URL (Google Maps directions from current position to destination)
-  const navUrl = useMemo(() => {
+  // External Google Maps directions URL (turn-by-turn two-wheeler dispatch route)
+  const googleMapsNavUrl = useMemo(() => {
     if (coords && targetCoords) {
       return `https://www.google.com/maps/dir/?api=1&origin=${coords.latitude},${coords.longitude}&destination=${targetCoords.latitude},${targetCoords.longitude}&travelmode=two-wheeler`;
     }
@@ -46,67 +46,87 @@ export function MapView({
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(destination)}`;
   }, [coords, targetCoords, destination]);
 
-  const handleOpenNav = () => {
+  const handleOpenGoogleMaps = () => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.open(navUrl, '_blank');
+      window.open(googleMapsNavUrl, '_blank');
     } else {
-      Linking.openURL(navUrl).catch(() => {});
+      Linking.openURL(googleMapsNavUrl).catch(() => {});
     }
   };
 
-  // OpenStreetMap embed URL for Web platform
-  const osmUrl = useMemo(() => {
+  // Google Maps embed URL for interactive web maps
+  const googleMapsEmbedUrl = useMemo(() => {
     if (!coords) return null;
-    const deltaLat = isMini ? 0.0035 : 0.006;
-    const deltaLon = isMini ? 0.0045 : 0.008;
-    const minLon = (coords.longitude - deltaLon).toFixed(5);
-    const minLat = (coords.latitude - deltaLat).toFixed(5);
-    const maxLon = (coords.longitude + deltaLon).toFixed(5);
-    const maxLat = (coords.latitude + deltaLat).toFixed(5);
-    return `https://www.openstreetmap.org/export/embed.html?bbox=${minLon}%2C${minLat}%2C${maxLon}%2C${maxLat}&layer=mapnik&marker=${coords.latitude}%2C${coords.longitude}`;
-  }, [coords, isMini]);
+    if (targetCoords) {
+      return `https://maps.google.com/maps?saddr=${coords.latitude},${coords.longitude}&daddr=${targetCoords.latitude},${targetCoords.longitude}&hl=en&z=15&output=embed`;
+    }
+    return `https://maps.google.com/maps?q=${coords.latitude},${coords.longitude}&hl=en&z=16&output=embed`;
+  }, [coords, targetCoords]);
+
+  const displayDistrict = (suburb || district || 'ZONE').toUpperCase();
 
   return (
     <View style={[styles.mapContainer, { height }, isMini && styles.miniMapContainer, style]}>
-      {/* 1. Real Map Tile View for Web */}
-      {Platform.OS === 'web' && osmUrl ? (
+      {/* 1. Google Maps Embed on Web */}
+      {Platform.OS === 'web' && googleMapsEmbedUrl ? (
         <View style={styles.webMapFrame}>
           <iframe
-            src={osmUrl}
+            src={googleMapsEmbedUrl}
             style={{
               width: '100%',
               height: '100%',
               border: 0,
-              filter: 'contrast(1.05) saturate(1.1)',
               pointerEvents: isMini ? 'none' : 'auto',
             }}
-            title="Real-time Live GPS Map"
+            title="Google Maps Real-Time Navigation"
             loading="lazy"
+            allowFullScreen={false}
+            referrerPolicy="no-referrer-when-downgrade"
           />
         </View>
       ) : (
         /* Fallback / Native Vector Radar Map */
         <View style={styles.gridOverlay}>
           <View style={styles.streetHorizontal}>
-            <Text style={styles.streetName}>100 Feet Road</Text>
+            <Text style={styles.streetName}>Main Dispatch Corridor</Text>
           </View>
           <View style={styles.streetVertical}>
-            <Text style={styles.streetNameVertical}>12th Main Road</Text>
+            <Text style={styles.streetNameVertical}>Commercial Ring Road</Text>
           </View>
           <View style={styles.parkBlock}>
-            <Text style={styles.parkLabel}>Defence Colony Park</Text>
+            <Text style={styles.parkLabel}>Hub Park</Text>
           </View>
           <View style={styles.routePolyline} />
+
+          {/* Rider Marker Pin with Radar Pulse */}
+          <View style={styles.riderPinContainer}>
+            <View style={styles.riderPulseWave} />
+            <View style={styles.riderPin}>
+              <Text style={styles.riderPinIcon}>📍</Text>
+            </View>
+          </View>
+
+          {/* Destination Marker Pin */}
+          <View style={styles.destinationPin}>
+            <View style={styles.destPinOuter}>
+              <View style={styles.destPinInner} />
+            </View>
+            <View style={styles.destBubble}>
+              <Text style={styles.destBubbleText} numberOfLines={1}>
+                {destination}
+              </Text>
+            </View>
+          </View>
         </View>
       )}
 
-      {/* Top Map Header: District & Real-Time GPS Status */}
+      {/* Top Map Header: District & Google Maps Live GPS Status */}
       <View style={styles.topMapHeader}>
         <View style={styles.districtBadge}>
-          <Text style={styles.districtText}>{district}</Text>
+          <Text style={styles.districtText}>{displayDistrict}</Text>
         </View>
 
-        {/* Real-Time GPS Precision Badge */}
+        {/* Real-Time Google Maps GPS Precision Badge */}
         <View style={styles.gpsLiveBadge}>
           <View
             style={[
@@ -116,12 +136,12 @@ export function MapView({
             ]}
           />
           <Text style={styles.gpsLiveText}>
-            {isLive ? `GPS LIVE · ±${accuracy || 5}m` : 'ACQUIRING GPS...'}
+            {isLive ? `GOOGLE MAPS · ±${accuracy || 5}m` : 'ACQUIRING GPS...'}
           </Text>
         </View>
       </View>
 
-      {/* Real-time Coordinates / Address Badge */}
+      {/* Real-time Coordinates Badge */}
       <View style={styles.coordsBadge}>
         <Text style={styles.coordsText}>
           {coords ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}` : 'Connecting to GPS...'}
@@ -129,27 +149,7 @@ export function MapView({
         </Text>
       </View>
 
-      {/* Rider Marker Pin with Radar Pulse */}
-      <View style={styles.riderPinContainer}>
-        <View style={styles.riderPulseWave} />
-        <View style={styles.riderPin}>
-          <Text style={styles.riderPinIcon}>📍</Text>
-        </View>
-      </View>
-
-      {/* Destination Marker Pin */}
-      <View style={styles.destinationPin}>
-        <View style={styles.destPinOuter}>
-          <View style={styles.destPinInner} />
-        </View>
-        <View style={styles.destBubble}>
-          <Text style={styles.destBubbleText} numberOfLines={1}>
-            {destination}
-          </Text>
-        </View>
-      </View>
-
-      {/* Bottom Route Summary Chip with Real-time Distance, ETA & Navigation Link */}
+      {/* Bottom Route Summary Chip with Real-time Distance, ETA & Google Maps Link */}
       <View style={styles.bottomBarContainer}>
         <View style={styles.bottomRouteChip}>
           <Text style={styles.routeChipText}>
@@ -159,12 +159,12 @@ export function MapView({
 
         {showExternalLink && (
           <Pressable
-            onPress={handleOpenNav}
+            onPress={handleOpenGoogleMaps}
             hitSlop={8}
             style={styles.navButton}
             accessibilityRole="link"
-            accessibilityLabel={`Navigate to ${destination} on Google Maps`}>
-            <Text style={styles.navButtonText}>Navigate ↗</Text>
+            accessibilityLabel={`Open turn-by-turn directions to ${destination} on Google Maps`}>
+            <Text style={styles.navButtonText}>Google Maps ↗</Text>
           </Pressable>
         )}
       </View>
@@ -175,7 +175,7 @@ export function MapView({
 const styles = StyleSheet.create({
   mapContainer: {
     width: '100%',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#E5E7EB',
     borderRadius: Radius.lg,
     overflow: 'hidden',
     position: 'relative',
@@ -187,10 +187,11 @@ const styles = StyleSheet.create({
   },
   webMapFrame: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: '#E5E7EB',
   },
   gridOverlay: {
     ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#F3F4F6',
   },
   streetHorizontal: {
     position: 'absolute',
@@ -261,7 +262,7 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   districtBadge: {
-    backgroundColor: 'rgba(20, 45, 37, 0.88)',
+    backgroundColor: 'rgba(20, 45, 37, 0.9)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: Radius.sm,
@@ -282,6 +283,11 @@ const styles = StyleSheet.create({
     borderRadius: Radius.sm,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
   },
   liveDot: {
     width: 7,

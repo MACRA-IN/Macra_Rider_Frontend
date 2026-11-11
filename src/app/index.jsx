@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Linking,
   Platform,
@@ -42,7 +42,8 @@ export default function DashboardScreen() {
   const [statusToast, setStatusToast] = useState('');
   const [showLocationModal, setShowLocationModal] = useState(false);
 
-  const { coords, accuracy, isLive, network, address, getDistanceTo, getEtaTo } = useRealtimeLocation();
+  const { coords, accuracy, isLive, network, address, suburb, city, getDistanceTo, getEtaTo } =
+    useRealtimeLocation();
   const currentRider = rider || mockRider;
 
   useEffect(() => {
@@ -64,6 +65,66 @@ export default function DashboardScreen() {
     setLoading(false);
   };
 
+  // Dynamic localized kitchen anchoring:
+  // If rider's real GPS is in another city/locality (> 25km away from default Indiranagar),
+  // anchor the active kitchen in the rider's immediate zone (~1.3km away):
+  const localizedKitchen = useMemo(() => {
+    if (!activeAssignment?.kitchen) return null;
+    if (!coords) return activeAssignment.kitchen;
+
+    const defaultKitchenCoords = activeAssignment.kitchen.coordinates || {
+      latitude: 12.9784,
+      longitude: 77.6408,
+    };
+    const distToDefault = getDistanceTo(
+      defaultKitchenCoords.latitude,
+      defaultKitchenCoords.longitude
+    );
+
+    if (distToDefault && distToDefault > 25) {
+      const localLat = parseFloat((coords.latitude + 0.0075).toFixed(4));
+      const localLng = parseFloat((coords.longitude + 0.0065).toFixed(4));
+      const localArea = suburb || address?.split(',')?.[0]?.trim() || 'Central Zone';
+      const localCity = city || 'Hyderabad';
+
+      return {
+        ...activeAssignment.kitchen,
+        name: activeAssignment.kitchen.name,
+        location: `${localArea}, ${localCity}`,
+        address: `${localArea} Commercial Hub, ${localCity}`,
+        coordinates: {
+          latitude: localLat,
+          longitude: localLng,
+        },
+      };
+    }
+
+    return activeAssignment.kitchen;
+  }, [coords, activeAssignment, suburb, city, address, getDistanceTo]);
+
+  const kitchenToUse = localizedKitchen || activeAssignment?.kitchen;
+
+  const dynamicKitchenDistance =
+    kitchenToUse?.coordinates && coords
+      ? getDistanceTo(kitchenToUse.coordinates.latitude, kitchenToUse.coordinates.longitude)
+      : activeAssignment?.distanceKm || 1.4;
+
+  const dynamicKitchenEta =
+    kitchenToUse?.coordinates && coords
+      ? getEtaTo(kitchenToUse.coordinates.latitude, kitchenToUse.coordinates.longitude)
+      : activeAssignment?.etaMinutes || 5;
+
+  const kitchenMapUrl = kitchenToUse
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${kitchenToUse.name}, ${kitchenToUse.address || kitchenToUse.location}`)}`
+    : '#';
+
+  const greetingServiceZone = useMemo(() => {
+    if (suburb || city) {
+      return `${suburb || 'Central'}, ${city || currentRider.city}`;
+    }
+    return `${currentRider.serviceZone}, ${currentRider.city}`;
+  }, [suburb, city, currentRider]);
+
   const toggleAvailability = (val) => {
     setIsOnline(val);
     setStatusToast(val ? 'You’re online · Ready for assignments' : 'You’re offline · Shift paused');
@@ -72,23 +133,19 @@ export default function DashboardScreen() {
     NotificationService.sendNotification({
       title: val ? '🟢 Shift Online' : '⏸️ Shift Paused',
       body: val
-        ? 'Real-time GPS tracking active. Ready for Indiranagar assignments.'
+        ? `Real-time GPS tracking active. Ready for ${kitchenToUse?.location || 'dispatch'} assignments.`
         : 'Shift paused. Location updates set to standby.',
       data: { isOnline: val },
     }).catch(() => {});
   };
 
-  const kitchenMapUrl = activeAssignment?.kitchen
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${activeAssignment.kitchen.name}, ${activeAssignment.kitchen.address || activeAssignment.kitchen.location || '12th Main Road, Indiranagar, Bengaluru'}`)}`
-    : '#';
-
   const handleOpenKitchenLocation = () => {
-    if (!activeAssignment?.kitchen) return;
+    if (!kitchenToUse) return;
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.open(kitchenMapUrl, '_blank');
     } else {
       Linking.openURL(kitchenMapUrl).catch(() => {
-        alert(`Opening navigation to ${activeAssignment.kitchen.name}: ${activeAssignment.kitchen.location}`);
+        alert(`Opening Google Maps navigation to ${kitchenToUse.name}: ${kitchenToUse.location}`);
       });
     }
   };
@@ -107,15 +164,6 @@ export default function DashboardScreen() {
     );
   }
 
-  // Live dynamic metrics to kitchen
-  const dynamicKitchenDistance = activeAssignment?.kitchen?.coordinates && coords
-    ? getDistanceTo(activeAssignment.kitchen.coordinates.latitude, activeAssignment.kitchen.coordinates.longitude)
-    : activeAssignment?.distanceKm || 1.8;
-
-  const dynamicKitchenEta = activeAssignment?.kitchen?.coordinates && coords
-    ? getEtaTo(activeAssignment.kitchen.coordinates.latitude, activeAssignment.kitchen.coordinates.longitude)
-    : activeAssignment?.etaMinutes || 6;
-
   return (
     <ResponsiveContainer
       scrollable={true}
@@ -125,9 +173,7 @@ export default function DashboardScreen() {
           title="Your shift"
           subtitle="Everything you need for a smooth shift, in one place."
           rightAction={
-            /* Point 9 & 10: Only Chat and Notifications in top header */
             <View style={styles.headerRightActions}>
-              {/* Chat Button with unread dot */}
               <Pressable
                 onPress={() => router.push('/chat')}
                 hitSlop={10}
@@ -138,7 +184,6 @@ export default function DashboardScreen() {
                 <View style={styles.chatActiveDot} />
               </Pressable>
 
-              {/* Notifications Button */}
               <Pressable
                 onPress={() => router.push('/notifications')}
                 hitSlop={10}
@@ -169,7 +214,7 @@ export default function DashboardScreen() {
           </View>
         ) : null}
 
-        {/* Real-time GPS & Network Telemetry Pill (Tap to re-verify location permissions) */}
+        {/* Real-time GPS & Network Telemetry Pill */}
         <Pressable
           onPress={() => setShowLocationModal(true)}
           style={styles.telemetryBar}
@@ -191,7 +236,7 @@ export default function DashboardScreen() {
           <View style={styles.telemetryDivider} />
           <View style={styles.telemetryItem}>
             <Text style={styles.telemetryText}>
-              {network?.details || 'Online'}
+              {network?.details || 'Active Internet'}
             </Text>
           </View>
         </Pressable>
@@ -203,7 +248,7 @@ export default function DashboardScreen() {
               Good afternoon, {currentRider.name.split(' ')[0]}
             </Text>
             <Text style={[styles.shiftContextText, Typography.caption]}>
-              {currentRider.serviceZone}, {currentRider.city} · {currentRider.shiftDate}
+              {greetingServiceZone} · {currentRider.shiftDate}
             </Text>
           </View>
 
@@ -230,7 +275,6 @@ export default function DashboardScreen() {
               </Text>
             </View>
 
-            {/* Custom interactive toggle without browser/native green tints */}
             <Pressable
               onPress={() => toggleAvailability(!isOnline)}
               hitSlop={8}
@@ -251,9 +295,8 @@ export default function DashboardScreen() {
           </View>
         </Card>
 
-        {/* Interactive Shift Metrics Grid: 1. Active orders, 2. Delivered, 3. Today's orders */}
+        {/* Interactive Shift Metrics Grid */}
         <View style={styles.metricsGrid}>
-          {/* 1. Active orders -> Navigates to assigned tab */}
           <Pressable
             onPress={() => router.push({ pathname: '/orders', params: { tab: 'assigned' } })}
             style={({ pressed }) => [styles.metricTile, pressed && styles.metricTilePressed]}>
@@ -263,7 +306,6 @@ export default function DashboardScreen() {
             <Text style={styles.metricLabel}>Active orders</Text>
           </Pressable>
 
-          {/* 2. Delivered -> Navigates to completed tab */}
           <Pressable
             onPress={() => router.push({ pathname: '/orders', params: { tab: 'completed' } })}
             style={({ pressed }) => [styles.metricTile, pressed && styles.metricTilePressed]}>
@@ -273,7 +315,6 @@ export default function DashboardScreen() {
             <Text style={styles.metricLabel}>Delivered</Text>
           </Pressable>
 
-          {/* 3. Today's orders -> Navigates to all orders */}
           <Pressable
             onPress={() => router.push({ pathname: '/orders', params: { tab: 'assigned' } })}
             style={({ pressed }) => [styles.metricTile, pressed && styles.metricTilePressed]}>
@@ -282,7 +323,7 @@ export default function DashboardScreen() {
           </Pressable>
         </View>
 
-        {/* Real-Time Mini Map Section */}
+        {/* Real-Time Mini Map Section Powered by Google Maps */}
         <View style={styles.sectionHeaderRow}>
           <Text style={[styles.sectionTitle, Typography.h3]}>Live route radar</Text>
           <Text style={styles.sectionSubtitle}>
@@ -291,9 +332,9 @@ export default function DashboardScreen() {
         </View>
 
         <MiniMapView
-          destination={activeAssignment?.kitchen?.name || 'Green Table Kitchen'}
-          district={activeAssignment?.kitchen?.location?.split(',')?.[1]?.trim()?.toUpperCase() || 'INDIRANAGAR'}
-          targetCoords={activeAssignment?.kitchen?.coordinates || { latitude: 12.9784, longitude: 77.6408 }}
+          destination={kitchenToUse?.name || 'Green Table Kitchen'}
+          district={kitchenToUse?.location?.split(',')?.[0]?.trim()?.toUpperCase() || 'ZONE'}
+          targetCoords={kitchenToUse?.coordinates}
           style={styles.miniMapCard}
         />
 
@@ -301,11 +342,11 @@ export default function DashboardScreen() {
         <View style={[styles.sectionHeaderRow, { marginTop: Spacing.lg }]}>
           <Text style={[styles.sectionTitle, Typography.h3]}>Active kitchen</Text>
           <Text style={styles.sectionSubtitle}>
-            {activeAssignment?.kitchen?.location || 'Indiranagar'} · 2 orders
+            {kitchenToUse?.location || 'Indiranagar'} · 2 orders
           </Text>
         </View>
 
-        {activeAssignment && (
+        {activeAssignment && kitchenToUse && (
           <Card variant="highlighted" padding="lg" style={styles.kitchenCard}>
             <View style={styles.cardTopRow}>
               <Text style={styles.assignmentId}>{activeAssignment.assignmentNumber}</Text>
@@ -317,7 +358,7 @@ export default function DashboardScreen() {
             </View>
 
             <Text style={[styles.kitchenName, Typography.h2]}>
-              {activeAssignment.kitchen.name}
+              {kitchenToUse.name}
             </Text>
             <Pressable
               href={kitchenMapUrl}
@@ -331,10 +372,10 @@ export default function DashboardScreen() {
                 styles.kitchenLocationPressable,
                 pressed && styles.kitchenLocationPressed,
               ]}
-              accessibilityLabel={`Open location of ${activeAssignment.kitchen.name} on map`}>
+              accessibilityLabel={`Open location of ${kitchenToUse.name} on Google Maps`}>
               <Icon name="map-pin" size={15} color={Palette.primary} />
               <Text style={[styles.kitchenLocation, Typography.caption]}>
-                {activeAssignment.kitchen.location}
+                {kitchenToUse.location}
               </Text>
               <View style={styles.arrowButton}>
                 <Text style={styles.arrowIcon}>↗</Text>
@@ -344,7 +385,7 @@ export default function DashboardScreen() {
             <View style={styles.metaBadgeRow}>
               <Text style={styles.metaBadge}>2 orders · 2 stops</Text>
               <Text style={styles.metaBadge}>
-                {dynamicKitchenDistance !== null ? `${dynamicKitchenDistance} km` : '1.8 km'} · {dynamicKitchenEta !== null ? `${dynamicKitchenEta} min` : '6 min'}
+                {dynamicKitchenDistance !== null ? `${dynamicKitchenDistance} km` : '1.4 km'} · {dynamicKitchenEta !== null ? `${dynamicKitchenEta} min` : '5 min'}
               </Text>
               <Text style={styles.metaBadge}>Pickup by {activeAssignment.pickupDeadline}</Text>
             </View>

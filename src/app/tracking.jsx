@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Linking,
   Modal,
@@ -140,14 +140,32 @@ export default function TrackingScreen() {
   );
   const remainingCount = assignment.orders.filter((o) => o.status !== 'delivered').length;
 
-  // Real-time precise distance & dynamic ETA based on rider's current GPS position
-  const liveDistance = selectedOrder?.customer?.coordinates
-    ? getDistanceTo(selectedOrder.customer.coordinates.latitude, selectedOrder.customer.coordinates.longitude)
-    : selectedOrder?.distanceKm || 2.4;
+  // Dynamic localized customer coordinates if rider is testing in another city
+  const localizedCustomerCoords = useMemo(() => {
+    if (!coords) return selectedOrder?.customer?.coordinates;
+    const defaultCoords = selectedOrder?.customer?.coordinates || {
+      latitude: 12.9716,
+      longitude: 77.6412,
+    };
+    const dist = getDistanceTo(defaultCoords.latitude, defaultCoords.longitude);
+    if (dist && dist > 25) {
+      const offset = selectedOrder.stopSequence === 2 ? 0.012 : 0.007;
+      return {
+        latitude: parseFloat((coords.latitude + offset).toFixed(4)),
+        longitude: parseFloat((coords.longitude + offset).toFixed(4)),
+      };
+    }
+    return defaultCoords;
+  }, [coords, selectedOrder, getDistanceTo]);
 
-  const liveEta = selectedOrder?.customer?.coordinates
-    ? getEtaTo(selectedOrder.customer.coordinates.latitude, selectedOrder.customer.coordinates.longitude)
-    : selectedOrder?.etaMinutes || 8;
+  // Real-time precise distance & dynamic ETA based on rider's current GPS position
+  const liveDistance = localizedCustomerCoords && coords
+    ? getDistanceTo(localizedCustomerCoords.latitude, localizedCustomerCoords.longitude)
+    : selectedOrder?.distanceKm || 1.6;
+
+  const liveEta = localizedCustomerCoords && coords
+    ? getEtaTo(localizedCustomerCoords.latitude, localizedCustomerCoords.longitude)
+    : selectedOrder?.etaMinutes || 6;
 
   // Next Page: Full-screen delivery confirmation screen with smooth animated tick mark
   if (successCelebration) {
@@ -193,10 +211,10 @@ export default function TrackingScreen() {
         {/* Real-Time Map with Live Rider Position */}
         <MapView
           destination={`${selectedOrder.customer.name.split(' ')[0]} · Stop ${selectedOrder.stopSequence}`}
-          district="INDIRANAGAR"
+          district={suburb?.toUpperCase() || 'DELIVERY ZONE'}
           distanceKm={liveDistance}
           etaMinutes={liveEta}
-          targetCoords={selectedOrder.customer?.coordinates}
+          targetCoords={localizedCustomerCoords}
           height={220}
           style={styles.mapSpacing}
         />
