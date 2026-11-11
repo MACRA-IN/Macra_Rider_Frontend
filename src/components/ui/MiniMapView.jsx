@@ -8,7 +8,8 @@ import {
   View,
 } from 'react-native';
 
-import { Card, Icon } from '@/components/ui';
+import { Card } from './Card';
+import { Icon } from './Icon';
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';

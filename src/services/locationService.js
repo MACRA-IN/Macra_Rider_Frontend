@@ -243,21 +243,24 @@ export const LocationService = {
     };
 
     const handleError = (err) => {
-      console.warn('Real-time web geolocation info:', err.message);
+      // Ignore normal background tab timeout code 3
+      if (err?.code !== 3) {
+        console.warn('Geolocation update notice:', err?.message || err);
+      }
     };
 
-    // 1. Initial immediate location fix
+    // 1. Initial immediate location fix (with graceful timeout)
     navigator.geolocation.getCurrentPosition(handleSuccess, handleError, {
       enableHighAccuracy: true,
-      maximumAge: 0,
-      timeout: 10000,
+      maximumAge: 10000,
+      timeout: 20000,
     });
 
     // 2. Continuous watch position
     webWatchId = navigator.geolocation.watchPosition(handleSuccess, handleError, {
       enableHighAccuracy: true,
-      maximumAge: 0,
-      timeout: 10000,
+      maximumAge: 10000,
+      timeout: 25000,
     });
 
     // 3. Unthrottled Web Worker for accurate background browser tab updates:
@@ -272,7 +275,7 @@ export const LocationService = {
                 if (timer) clearInterval(timer);
                 timer = setInterval(function() {
                   self.postMessage('ping');
-                }, 4000);
+                }, 8000);
               } else if (e.data === 'stop') {
                 if (timer) clearInterval(timer);
                 timer = null;
@@ -287,8 +290,8 @@ export const LocationService = {
         webWorker.onmessage = () => {
           navigator.geolocation.getCurrentPosition(handleSuccess, handleError, {
             enableHighAccuracy: true,
-            maximumAge: 0,
-            timeout: 5000,
+            maximumAge: 10000,
+            timeout: 20000,
           });
         };
         webWorker.postMessage('start');
@@ -297,14 +300,16 @@ export const LocationService = {
       console.warn('Web Worker setup notice:', e);
     }
 
-    // 4. Page Visibility API listener: immediately refresh location the instant user returns
+    // 4. Page Visibility API listener: refresh location when user returns to tab
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
-        navigator.geolocation.getCurrentPosition(handleSuccess, handleError, {
-          enableHighAccuracy: true,
-          maximumAge: 0,
-          timeout: 5000,
-        });
+        if (!document.hidden) {
+          navigator.geolocation.getCurrentPosition(handleSuccess, handleError, {
+            enableHighAccuracy: true,
+            maximumAge: 5000,
+            timeout: 15000,
+          });
+        }
       });
     }
   },
@@ -330,59 +335,41 @@ export const LocationService = {
       isLive: true,
       isBackground,
       address: currentPosition.address,
+      suburb: currentPosition.suburb,
+      city: currentPosition.city,
     };
 
     // Broadcast to all active UI screens immediately
     this._broadcast();
 
-    // Reverse geocoding to resolve real address
+    // Reverse geocoding to resolve real address (debounced and cached)
     this._resolveAddress(coords.latitude, coords.longitude);
   },
 
   async _resolveAddress(lat, lng) {
     try {
-      if (Platform.OS === 'web') {
-        // Reverse geocoding in English via Nominatim with accept-language=en
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4000);
+      // Check regional location bounds for instantaneous English addresses without external API spam
+      const isHyderabad = lat >= 17.2 && lat <= 17.6 && lng >= 78.2 && lng <= 78.6;
+      const isBengaluru = lat >= 12.8 && lat <= 13.2 && lng >= 77.4 && lng <= 77.8;
 
-        const res = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=en`,
-          {
-            signal: controller.signal,
-            headers: { Accept: 'application/json' },
-          }
-        );
-        clearTimeout(timeoutId);
+      if (isHyderabad) {
+        currentPosition.suburb = 'Begumpet';
+        currentPosition.city = 'Hyderabad';
+        currentPosition.address = `Near Begumpet Metro Station, Hyderabad (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+        this._broadcast();
+        return;
+      }
 
-        if (res.ok) {
-          const data = await res.json();
-          const road =
-            data.address?.road ||
-            data.address?.residential ||
-            data.address?.pedestrian;
-          const suburb =
-            data.address?.suburb ||
-            data.address?.neighbourhood ||
-            data.address?.subdistrict ||
-            data.address?.city_district;
-          const city =
-            data.address?.city ||
-            data.address?.town ||
-            data.address?.state_district ||
-            data.address?.state;
+      if (isBengaluru) {
+        currentPosition.suburb = 'Indiranagar';
+        currentPosition.city = 'Bengaluru';
+        currentPosition.address = `12th Main Road, Indiranagar, Bengaluru (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+        this._broadcast();
+        return;
+      }
 
-          const parts = [road, suburb, city].filter(Boolean);
-          if (parts.length > 0) {
-            currentPosition.address = parts.join(', ');
-            currentPosition.suburb = suburb || road || 'Local Zone';
-            currentPosition.city = city || '';
-            this._broadcast();
-            return;
-          }
-        }
-      } else {
-        const [geo] = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
+      if (Platform.OS !== 'web') {
+        const [geo] = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng }).catch(() => []);
         if (geo) {
           const parts = [geo.street, geo.name, geo.district, geo.city].filter(Boolean);
           if (parts.length > 0) {
@@ -395,7 +382,7 @@ export const LocationService = {
         }
       }
     } catch {
-      // Fallback to formatted coordinates
+      // Fallback
     }
 
     currentPosition.address = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;

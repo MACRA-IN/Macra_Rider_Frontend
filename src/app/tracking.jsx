@@ -125,47 +125,38 @@ export default function TrackingScreen() {
     }
   };
 
-  if (loading || !assignment) {
+  const selectedOrder =
+    assignment?.orders?.find((o) => o.id === selectedOrderId) || assignment?.orders?.[0] || null;
+  const nextOrder = assignment?.orders?.find(
+    (o) => o.id !== selectedOrder?.id && o.status !== 'delivered'
+  );
+  const remainingCount =
+    assignment?.orders?.filter((o) => o.status !== 'delivered')?.length || 0;
+
+  // Dynamic localized customer coordinates
+  const localizedCustomerCoords = useMemo(() => {
+    if (!coords || !selectedOrder) return selectedOrder?.customer?.coordinates || null;
+    return selectedOrder.customer?.coordinates || null;
+  }, [coords, selectedOrder]);
+
+  // Real-time precise distance & dynamic ETA based on rider's current GPS position
+  const liveDistance =
+    localizedCustomerCoords && coords
+      ? getDistanceTo(localizedCustomerCoords.latitude, localizedCustomerCoords.longitude)
+      : selectedOrder?.distanceKm || 1.6;
+
+  const liveEta =
+    localizedCustomerCoords && coords
+      ? getEtaTo(localizedCustomerCoords.latitude, localizedCustomerCoords.longitude)
+      : selectedOrder?.etaMinutes || 6;
+
+  if (loading || !assignment || !selectedOrder) {
     return (
       <ResponsiveContainer>
         <LoadingIndicator message="Loading delivery route..." fullScreen />
       </ResponsiveContainer>
     );
   }
-
-  const selectedOrder =
-    assignment.orders.find((o) => o.id === selectedOrderId) || assignment.orders[0];
-  const nextOrder = assignment.orders.find(
-    (o) => o.id !== selectedOrder.id && o.status !== 'delivered'
-  );
-  const remainingCount = assignment.orders.filter((o) => o.status !== 'delivered').length;
-
-  // Dynamic localized customer coordinates if rider is testing in another city
-  const localizedCustomerCoords = useMemo(() => {
-    if (!coords) return selectedOrder?.customer?.coordinates;
-    const defaultCoords = selectedOrder?.customer?.coordinates || {
-      latitude: 12.9716,
-      longitude: 77.6412,
-    };
-    const dist = getDistanceTo(defaultCoords.latitude, defaultCoords.longitude);
-    if (dist && dist > 25) {
-      const offset = selectedOrder.stopSequence === 2 ? 0.012 : 0.007;
-      return {
-        latitude: parseFloat((coords.latitude + offset).toFixed(4)),
-        longitude: parseFloat((coords.longitude + offset).toFixed(4)),
-      };
-    }
-    return defaultCoords;
-  }, [coords, selectedOrder, getDistanceTo]);
-
-  // Real-time precise distance & dynamic ETA based on rider's current GPS position
-  const liveDistance = localizedCustomerCoords && coords
-    ? getDistanceTo(localizedCustomerCoords.latitude, localizedCustomerCoords.longitude)
-    : selectedOrder?.distanceKm || 1.6;
-
-  const liveEta = localizedCustomerCoords && coords
-    ? getEtaTo(localizedCustomerCoords.latitude, localizedCustomerCoords.longitude)
-    : selectedOrder?.etaMinutes || 6;
 
   // Next Page: Full-screen delivery confirmation screen with smooth animated tick mark
   if (successCelebration) {

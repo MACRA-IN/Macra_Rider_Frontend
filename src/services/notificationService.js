@@ -8,14 +8,16 @@ import { Platform } from 'react-native';
  * Firebase Cloud Messaging (FCM) & Expo Push Token integration.
  */
 
-// Configure foreground notification behavior
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+// Configure foreground notification behavior on native platforms only
+if (Platform.OS !== 'web') {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+    }),
+  });
+}
 
 let pushToken = null;
 const notificationListeners = new Set();
@@ -53,14 +55,16 @@ export const NotificationService = {
         await this.registerPushToken();
       }
 
-      // 4. Set up received & response listeners
-      Notifications.addNotificationReceivedListener((notification) => {
-        notificationListeners.forEach((fn) => fn(notification));
-      });
+      // 4. Set up received & response listeners on native
+      if (Platform.OS !== 'web') {
+        Notifications.addNotificationReceivedListener((notification) => {
+          notificationListeners.forEach((fn) => fn(notification));
+        });
+      }
 
       return true;
     } catch (err) {
-      console.warn('Failed to initialize notifications:', err);
+      console.warn('Notification service initialization notice:', err?.message || err);
       return false;
     }
   },
@@ -110,94 +114,87 @@ export const NotificationService = {
           projectId: 'macra-rider-dispatch',
         }).catch(() => null);
 
-        if (tokenData?.data) {
+        if (tokenData && tokenData.data) {
           pushToken = tokenData.data;
-        } else {
-          pushToken = `simulated-token-${Device.osName}-${Date.now()}`;
+          return pushToken;
         }
-      } else {
-        pushToken = `simulated-dev-token-${Date.now()}`;
       }
-      return pushToken;
-    } catch {
-      pushToken = `fallback-token-${Date.now()}`;
-      return pushToken;
+      return null;
+    } catch (err) {
+      console.warn('Push registration notice:', err?.message || err);
+      return null;
     }
   },
 
-  getPushToken() {
-    return pushToken;
-  },
-
   /**
-   * Send notification (Foreground, Background, Web & Native)
+   * Send cross-platform notifications (Web Notification API on web, expo-notifications on native)
    */
   async sendNotification({ title, body, data = {}, channelId = 'macra-dispatch' }) {
     try {
-      // Web Notification fallback (works even when tab is backgrounded if granted)
       if (Platform.OS === 'web') {
         if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-          new Notification(title, {
+          new window.Notification(title, {
             body,
-            icon: '/assets/images/icon.png',
-            badge: '/assets/images/favicon.png',
-            tag: data?.orderId || 'macra-alert',
+            icon: '/favicon.ico',
+            data,
           });
-          return true;
         }
+        return true;
       }
 
-      // Native Expo Notification
       await Notifications.scheduleNotificationAsync({
         content: {
           title,
           body,
           data,
           sound: 'default',
-          channelId,
+          color: '#FF2B85',
         },
-        trigger: null, // Send immediately
+        trigger: null, // deliver immediately
       });
       return true;
     } catch (err) {
-      console.warn('Notification delivery failed:', err);
+      console.warn('Failed to send notification:', err?.message || err);
       return false;
     }
   },
 
-  // Dispatch Convenience Triggers
+  /**
+   * Pre-configured notification shortcuts
+   */
   async notifyNewAssignment(assignmentNumber = 'A-072', kitchenName = 'Green Table Kitchen') {
     return this.sendNotification({
-      title: '📦 New Assignment Ready',
-      body: `${assignmentNumber} at ${kitchenName}. 2 orders ready for collection.`,
+      title: `⚡ New Batch Assigned: ${assignmentNumber}`,
+      body: `2 orders ready at ${kitchenName} (Begumpet Metro). Tap to review.`,
       data: { type: 'assignment', assignmentNumber },
       channelId: 'macra-dispatch',
     });
   },
 
-  async notifyCustomerMessage(customerName, message) {
+  async notifyKitchenArrival(kitchenName = 'Green Table Kitchen') {
     return this.sendNotification({
-      title: `💬 Message from ${customerName}`,
-      body: message,
-      data: { type: 'chat', customerName },
-      channelId: 'macra-chat',
-    });
-  },
-
-  async notifyDoorstepArrival(customerName, orderNumber) {
-    return this.sendNotification({
-      title: '📍 Arrived at Delivery Stop',
-      body: `You are at ${customerName}’s doorstep for order ${orderNumber}.`,
-      data: { type: 'arrival', orderNumber },
+      title: `📍 Arrived at ${kitchenName}`,
+      body: 'Near Begumpet Metro Station. Proceed to counter for pickup.',
+      data: { type: 'arrival' },
       channelId: 'macra-dispatch',
     });
   },
 
-  subscribe(listener) {
-    notificationListeners.add(listener);
-    return () => {
-      notificationListeners.delete(listener);
-    };
+  async notifyCustomerArrival(customerName = 'Customer', address = '') {
+    return this.sendNotification({
+      title: `📍 Approaching Doorstep: ${customerName}`,
+      body: `Delivery stop at ${address}. Ring the doorbell.`,
+      data: { type: 'doorstep' },
+      channelId: 'macra-dispatch',
+    });
+  },
+
+  getPushToken() {
+    return pushToken;
+  },
+
+  subscribe(callback) {
+    notificationListeners.add(callback);
+    return () => notificationListeners.delete(callback);
   },
 };
-
