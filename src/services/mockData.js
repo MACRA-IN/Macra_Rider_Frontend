@@ -12,8 +12,8 @@ export const mockRider = {
   vehicleType: 'scooter',
   vehicleModel: 'Honda Activa',
   vehicleRegistration: 'KA 03 MN 2048',
-  serviceZone: 'Indiranagar',
-  city: 'Bengaluru',
+  serviceZone: 'Begumpet',
+  city: 'Hyderabad',
   rating: 4.96,
   totalDeliveries: 1420,
   status: 'online', // 'online' | 'offline'

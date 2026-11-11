@@ -18,7 +18,7 @@ import { MapView } from './MapView';
 
 export function MiniMapView({
   destination = 'Green Table Kitchen',
-  district = 'ZONE',
+  district = 'BEGUMPET',
   targetCoords,
   onPressExpand,
   style,

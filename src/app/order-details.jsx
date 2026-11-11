@@ -43,13 +43,13 @@ export default function OrderDetailsScreen() {
   };
 
   const handleCallKitchen = () => {
-    Linking.openURL('tel:08041238920').catch(() => {
-      alert('Calling Green Table Kitchen: 080 4123 8920');
+    Linking.openURL('tel:04041238920').catch(() => {
+      alert('Calling Green Table Kitchen: 040 4123 8920');
     });
   };
 
   const kitchenMapUrl = assignment?.kitchen
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${assignment.kitchen.name}, ${assignment.kitchen.address || assignment.kitchen.location || '12th Main Road, Indiranagar, Bengaluru'}`)}`
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${assignment.kitchen.name}, ${assignment.kitchen.address || 'Near Begumpet Metro Station, Begumpet, Hyderabad'}`)}`
     : '#';
 
   const handleOpenKitchenLocation = () => {

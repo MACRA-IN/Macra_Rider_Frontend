@@ -51,41 +51,21 @@ export default function KitchenPickupScreen() {
     setLoading(false);
   };
 
-  const localizedKitchen = useMemo(() => {
-    if (!assignment?.kitchen) return null;
-    if (!coords) return assignment.kitchen;
-
-    const defaultKitchenCoords = assignment.kitchen.coordinates || {
-      latitude: 12.9784,
-      longitude: 77.6408,
-    };
-    const distToDefault = getDistanceTo(
-      defaultKitchenCoords.latitude,
-      defaultKitchenCoords.longitude
-    );
-
-    if (distToDefault && distToDefault > 25) {
-      const localLat = parseFloat((coords.latitude + 0.0075).toFixed(4));
-      const localLng = parseFloat((coords.longitude + 0.0065).toFixed(4));
-      const localArea = suburb || address?.split(',')?.[0]?.trim() || 'Central Zone';
-      const localCity = city || 'Hyderabad';
-
-      return {
-        ...assignment.kitchen,
-        name: assignment.kitchen.name,
-        location: `${localArea}, ${localCity}`,
-        address: `${localArea} Commercial Hub, ${localCity}`,
+  const kitchenToUse = useMemo(() => {
+    return (
+      assignment?.kitchen || {
+        id: 'k-green-table',
+        name: 'Green Table Kitchen',
+        location: 'Near Begumpet Metro Station',
+        address: 'Near Begumpet Metro Station (Exit Gate 2, Beside Main Road), Begumpet, Hyderabad 500016',
+        phone: '040 4123 8920',
         coordinates: {
-          latitude: localLat,
-          longitude: localLng,
+          latitude: 17.4378,
+          longitude: 78.4586,
         },
-      };
-    }
-
-    return assignment.kitchen;
-  }, [coords, assignment, suburb, city, address, getDistanceTo]);
-
-  const kitchenToUse = localizedKitchen || assignment?.kitchen;
+      }
+    );
+  }, [assignment]);
 
   const handleToggleCheck = async (orderId) => {
     setErrorMessage('');

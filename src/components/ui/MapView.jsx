@@ -14,7 +14,7 @@ import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
 
 export function MapView({
   destination = 'Green Table Kitchen',
-  district = 'INDIRANAGAR',
+  district = 'BEGUMPET',
   etaMinutes: defaultEta = 6,
   distanceKm: defaultDistance = 1.4,
   targetCoords,

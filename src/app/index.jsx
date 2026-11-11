@@ -65,65 +65,39 @@ export default function DashboardScreen() {
     setLoading(false);
   };
 
-  // Dynamic localized kitchen anchoring:
-  // If rider's real GPS is in another city/locality (> 25km away from default Indiranagar),
-  // anchor the active kitchen in the rider's immediate zone (~1.3km away):
-  const localizedKitchen = useMemo(() => {
-    if (!activeAssignment?.kitchen) return null;
-    if (!coords) return activeAssignment.kitchen;
-
-    const defaultKitchenCoords = activeAssignment.kitchen.coordinates || {
-      latitude: 12.9784,
-      longitude: 77.6408,
-    };
-    const distToDefault = getDistanceTo(
-      defaultKitchenCoords.latitude,
-      defaultKitchenCoords.longitude
-    );
-
-    if (distToDefault && distToDefault > 25) {
-      const localLat = parseFloat((coords.latitude + 0.0075).toFixed(4));
-      const localLng = parseFloat((coords.longitude + 0.0065).toFixed(4));
-      const localArea = suburb || address?.split(',')?.[0]?.trim() || 'Central Zone';
-      const localCity = city || 'Hyderabad';
-
-      return {
-        ...activeAssignment.kitchen,
-        name: activeAssignment.kitchen.name,
-        location: `${localArea}, ${localCity}`,
-        address: `${localArea} Commercial Hub, ${localCity}`,
+  // Active kitchen: Begumpet Metro Station
+  const kitchenToUse = useMemo(() => {
+    return (
+      activeAssignment?.kitchen || {
+        id: 'k-green-table',
+        name: 'Green Table Kitchen',
+        location: 'Near Begumpet Metro Station',
+        address: 'Near Begumpet Metro Station (Exit Gate 2, Beside Main Road), Begumpet, Hyderabad 500016',
+        phone: '040 4123 8920',
         coordinates: {
-          latitude: localLat,
-          longitude: localLng,
+          latitude: 17.4378,
+          longitude: 78.4586,
         },
-      };
-    }
-
-    return activeAssignment.kitchen;
-  }, [coords, activeAssignment, suburb, city, address, getDistanceTo]);
-
-  const kitchenToUse = localizedKitchen || activeAssignment?.kitchen;
+      }
+    );
+  }, [activeAssignment]);
 
   const dynamicKitchenDistance =
     kitchenToUse?.coordinates && coords
       ? getDistanceTo(kitchenToUse.coordinates.latitude, kitchenToUse.coordinates.longitude)
-      : activeAssignment?.distanceKm || 1.4;
+      : activeAssignment?.distanceKm || 1.2;
 
   const dynamicKitchenEta =
     kitchenToUse?.coordinates && coords
       ? getEtaTo(kitchenToUse.coordinates.latitude, kitchenToUse.coordinates.longitude)
-      : activeAssignment?.etaMinutes || 5;
+      : activeAssignment?.etaMinutes || 4;
 
-  const kitchenMapUrl = kitchenToUse
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${kitchenToUse.name}, ${kitchenToUse.address || kitchenToUse.location}`)}`
-    : '#';
+  const kitchenMapUrl =
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${kitchenToUse.name}, ${kitchenToUse.address}`)}`;
 
   const greetingServiceZone = useMemo(() => {
-    if (suburb || city) {
-      return `${suburb || 'Central'}, ${city || currentRider.city}`;
-    }
-    return `${currentRider.serviceZone}, ${currentRider.city}`;
-  }, [suburb, city, currentRider]);
+    return `${suburb || 'Begumpet'}, ${city || 'Hyderabad'}`;
+  }, [suburb, city]);
 
   const toggleAvailability = (val) => {
     setIsOnline(val);
@@ -332,8 +306,8 @@ export default function DashboardScreen() {
         </View>
 
         <MiniMapView
-          destination={kitchenToUse?.name || 'Green Table Kitchen'}
-          district={kitchenToUse?.location?.split(',')?.[0]?.trim()?.toUpperCase() || 'ZONE'}
+          destination="Green Table Kitchen · Begumpet Metro"
+          district="BEGUMPET"
           targetCoords={kitchenToUse?.coordinates}
           style={styles.miniMapCard}
         />
@@ -342,7 +316,7 @@ export default function DashboardScreen() {
         <View style={[styles.sectionHeaderRow, { marginTop: Spacing.lg }]}>
           <Text style={[styles.sectionTitle, Typography.h3]}>Active kitchen</Text>
           <Text style={styles.sectionSubtitle}>
-            {kitchenToUse?.location || 'Indiranagar'} · 2 orders
+            Near Begumpet Metro Station · 2 orders
           </Text>
         </View>
 
