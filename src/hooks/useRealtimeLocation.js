@@ -1,0 +1,60 @@
+import { useEffect, useState } from 'react';
+
+import {
+  calculateDistanceKm,
+  calculateEtaMinutes,
+  LocationService,
+} from '@/services/locationService';
+import { NetworkService } from '@/services/networkService';
+
+export function useRealtimeLocation() {
+  const [location, setLocation] = useState(LocationService.getCurrentPosition());
+  const [network, setNetwork] = useState(NetworkService.getCurrentState());
+
+  useEffect(() => {
+    // 1. Subscribe to real-time location stream
+    const unsubscribeLocation = LocationService.subscribe((newPos) => {
+      setLocation(newPos);
+    });
+
+    // 2. Subscribe to real-time network connectivity stream
+    const unsubscribeNetwork = NetworkService.subscribe((newNet) => {
+      setNetwork(newNet);
+    });
+
+    return () => {
+      unsubscribeLocation();
+      unsubscribeNetwork();
+    };
+  }, []);
+
+  const getDistanceTo = (targetLat, targetLon) => {
+    if (!location?.coords || !targetLat || !targetLon) return null;
+    return calculateDistanceKm(
+      location.coords.latitude,
+      location.coords.longitude,
+      targetLat,
+      targetLon
+    );
+  };
+
+  const getEtaTo = (targetLat, targetLon, speedKmh = 22) => {
+    const dist = getDistanceTo(targetLat, targetLon);
+    if (dist === null) return null;
+    return calculateEtaMinutes(dist, speedKmh);
+  };
+
+  return {
+    location,
+    coords: location.coords,
+    address: location.address,
+    isLive: location.isLive,
+    isBackground: location.isBackground,
+    accuracy: location.coords.accuracy,
+    speedKmh: location.coords.speed,
+    network,
+    getDistanceTo,
+    getEtaTo,
+  };
+}
+

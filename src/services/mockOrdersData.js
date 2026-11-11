@@ -47,6 +47,10 @@ export const initialAssignments = [
           address: '203, Maple Residences, 100 Feet Road, Indiranagar, Bengaluru 560038',
           shortAddress: '203, Maple Residences, Indiranagar',
           instructions: 'Please use the main entrance beside the pharmacy. Ring the bell on arrival.',
+          coordinates: {
+            latitude: 12.9716,
+            longitude: 77.6412,
+          },
         },
         items: [
           { name: 'Paneer grain bowl', quantity: 1, price: 299 },
@@ -75,6 +79,10 @@ export const initialAssignments = [
           address: '12, 4th Main, HAL 2nd Stage, Bengaluru 560008',
           shortAddress: 'HAL 2nd Stage',
           instructions: 'Leave at security gate if intercom does not respond.',
+          coordinates: {
+            latitude: 12.9642,
+            longitude: 77.6481,
+          },
         },
         items: [
           { name: 'Grilled chicken bowl', quantity: 1, price: 399 },

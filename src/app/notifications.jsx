@@ -9,6 +9,7 @@ import {
 
 import {
   Badge,
+  Button,
   Card,
   EmptyState,
   Header,
@@ -20,6 +21,7 @@ import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { NotificationService } from '@/services/notificationService';
 import { NotificationsService } from '@/services/notificationsService';
 
 export default function NotificationsScreen() {
@@ -41,6 +43,20 @@ export default function NotificationsScreen() {
 
   const handleMarkAllRead = async () => {
     await NotificationsService.markAllAsRead();
+    loadNotifications();
+  };
+
+  const handleTestNotification = async () => {
+    await NotificationService.notifyNewAssignment('A-073', 'Bowl & Co. Kitchen');
+    await NotificationsService.addNotification({
+      id: `notif-${Date.now()}`,
+      title: 'New assignment A-073 ready',
+      message: 'Bowl & Co. Kitchen · 2 orders ready for collection.',
+      time: 'Just now',
+      read: false,
+      category: 'assignment',
+      assignmentId: 'A-070',
+    });
     loadNotifications();
   };
 
@@ -79,6 +95,24 @@ export default function NotificationsScreen() {
         />
       }>
       <View style={styles.content}>
+        {/* Test Push & Dispatch Broadcast Banner */}
+        <Card variant="flat" padding="md" style={styles.testCard}>
+          <View style={styles.testHeaderRow}>
+            <Text style={[styles.testTitle, Typography.bodyBold]}>Push & Dispatch Telemetry</Text>
+            <Badge label="Active" variant="accepted" size="sm" />
+          </View>
+          <Text style={styles.testSubtitle}>
+            Foreground & Background notifications active across iOS, Android, and Web.
+          </Text>
+          <Button
+            title="Simulate Dispatch Push Alert"
+            variant="outline"
+            size="sm"
+            onPress={handleTestNotification}
+            style={{ marginTop: 8 }}
+          />
+        </Card>
+
         {loading ? (
           <LoadingIndicator message="Loading alerts..." />
         ) : notifications.length === 0 ? (
@@ -126,6 +160,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
     paddingBottom: Spacing.massive,
+  },
+  testCard: {
+    marginBottom: Spacing.md,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  testHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  testTitle: {
+    color: Palette.ink,
+    fontSize: 13,
+  },
+  testSubtitle: {
+    ...Typography.caption,
+    color: Palette.muted,
   },
   markAllReadText: {
     ...Typography.caption,

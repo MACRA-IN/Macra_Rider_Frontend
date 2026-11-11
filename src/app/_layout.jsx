@@ -4,6 +4,8 @@ import React, { useEffect } from 'react';
 
 import AppTabs from '@/components/app-tabs';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { LocationService } from '@/services/locationService';
+import { NotificationService } from '@/services/notificationService';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -24,6 +26,10 @@ function RootNavigator() {
 
   useEffect(() => {
     SplashScreen.hideAsync().catch(() => {});
+
+    // Initialize real-time location and background notification services
+    LocationService.startTracking().catch(() => {});
+    NotificationService.init().catch(() => {});
   }, []);
 
   // When not authenticated, always direct to the first landing page:

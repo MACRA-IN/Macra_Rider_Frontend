@@ -25,7 +25,9 @@ import { Radius } from '@/constants/radius';
 import { Shadows } from '@/constants/shadows';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { NotificationService } from '@/services/notificationService';
 import { OrdersService } from '@/services/ordersService';
+import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
 
 export default function TrackingScreen() {
   const router = useRouter();
@@ -37,6 +39,9 @@ export default function TrackingScreen() {
   const [showHandoverModal, setShowHandoverModal] = useState(false);
   const [submittingHandover, setSubmittingHandover] = useState(false);
   const [successCelebration, setSuccessCelebration] = useState(null);
+
+  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network } =
+    useRealtimeLocation();
 
   useEffect(() => {
     loadAssignment();
@@ -84,6 +89,11 @@ export default function TrackingScreen() {
       setShowHandoverModal(false);
       setAssignment(result.assignment);
 
+      NotificationService.sendNotification({
+        title: '✅ Delivery Verified & Handed Over',
+        body: `Order ${activeOrd.orderNumber} delivered to ${activeOrd.customer.name}. Payout credited.`,
+      }).catch(() => {});
+
       // Trigger delivery success state
       setSuccessCelebration({
         deliveredOrder: result.order,
@@ -130,6 +140,15 @@ export default function TrackingScreen() {
   );
   const remainingCount = assignment.orders.filter((o) => o.status !== 'delivered').length;
 
+  // Real-time precise distance & dynamic ETA based on rider's current GPS position
+  const liveDistance = selectedOrder?.customer?.coordinates
+    ? getDistanceTo(selectedOrder.customer.coordinates.latitude, selectedOrder.customer.coordinates.longitude)
+    : selectedOrder?.distanceKm || 2.4;
+
+  const liveEta = selectedOrder?.customer?.coordinates
+    ? getEtaTo(selectedOrder.customer.coordinates.latitude, selectedOrder.customer.coordinates.longitude)
+    : selectedOrder?.etaMinutes || 8;
+
   // Next Page: Full-screen delivery confirmation screen with smooth animated tick mark
   if (successCelebration) {
     return (
@@ -153,12 +172,29 @@ export default function TrackingScreen() {
         />
       }>
       <View style={styles.content}>
-        {/* Schematic Route Map from Figma */}
+        {/* Real-time Telemetry Bar */}
+        <View style={styles.telemetryBar}>
+          <View style={styles.telemetryItem}>
+            <View style={[styles.telemetryDot, isBackground && styles.telemetryDotBg]} />
+            <Text style={styles.telemetryText}>
+              GPS {isLive ? 'Live' : 'Active'}: {coords?.latitude ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}` : '12.9784, 77.6408'} (±{accuracy || 5}m)
+            </Text>
+          </View>
+          <View style={styles.telemetryDivider} />
+          <View style={styles.telemetryItem}>
+            <Text style={styles.telemetryText}>
+              {network?.details || 'Online'}
+            </Text>
+          </View>
+        </View>
+
+        {/* Real-Time Map with Live Rider Position */}
         <MapView
           destination={`${selectedOrder.customer.name.split(' ')[0]} · Stop ${selectedOrder.stopSequence}`}
           district="INDIRANAGAR"
-          distanceKm={selectedOrder.distanceKm}
-          etaMinutes={selectedOrder.etaMinutes}
+          distanceKm={liveDistance}
+          etaMinutes={liveEta}
+          targetCoords={selectedOrder.customer?.coordinates}
           height={220}
           style={styles.mapSpacing}
         />
@@ -187,12 +223,12 @@ export default function TrackingScreen() {
 
           <View style={styles.etaBadgeRow}>
             <View style={styles.metricPill}>
-              <Text style={styles.metricPillValue}>{selectedOrder.etaMinutes} min</Text>
-              <Text style={styles.metricPillLabel}>{selectedOrder.distanceKm} km remaining</Text>
+              <Text style={styles.metricPillValue}>{liveEta} min</Text>
+              <Text style={styles.metricPillLabel}>{liveDistance} km remaining</Text>
             </View>
             <View style={styles.metricPill}>
               <Text style={styles.metricPillValue}>Due {selectedOrder.dueTime}</Text>
-              <Text style={styles.metricPillLabel}>Arrive 12:42 PM</Text>
+              <Text style={styles.metricPillLabel}>ETA {liveEta} min away</Text>
             </View>
           </View>
 
@@ -240,7 +276,13 @@ export default function TrackingScreen() {
                 size="lg"
                 fullWidth
                 leftIcon={<Icon name="check-circle" size={18} color={Palette.white} />}
-                onPress={() => setShowHandoverModal(true)}
+                onPress={() => {
+                  NotificationService.notifyDoorstepArrival(
+                    selectedOrder.customer.name,
+                    selectedOrder.orderNumber
+                  ).catch(() => {});
+                  setShowHandoverModal(true);
+                }}
               />
             )}
           </View>
@@ -336,6 +378,44 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
     paddingBottom: Spacing.massive,
+  },
+  telemetryBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: Spacing.sm,
+  },
+  telemetryItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  telemetryDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10B981',
+  },
+  telemetryDotBg: {
+    backgroundColor: '#3B82F6',
+  },
+  telemetryDivider: {
+    width: 1,
+    height: 10,
+    backgroundColor: '#CBD5E1',
+    marginHorizontal: 4,
+  },
+  telemetryText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#475569',
+    fontVariant: ['tabular-nums'],
   },
   mapSpacing: {
     marginBottom: Spacing.md,

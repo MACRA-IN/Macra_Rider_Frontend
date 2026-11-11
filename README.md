@@ -14,6 +14,17 @@ The official **Macra Rider Module** — a mobile-first, high-performance deliver
 - **⚡ Fluid Rider Onboarding & Authentication**
   - Animated splash screen featuring city skyline and delivery scooter motion.
   - Mobile number sign-in with instant 6-digit OTP verification and demo auto-fill support.
+- **🛰️ High-Precision Real-Time Location Services (iOS, Android & Web)**
+  - True high-precision GPS positioning with `expo-location` and `expo-task-manager` (`Accuracy.BestForNavigation`).
+  - **Browser Background Location Tracking**: Unthrottled Web Worker timer and Page Visibility API to maintain accurate GPS updates even when tabs are backgrounded or minimized.
+  - Live dynamic distance & ETA calculation based on real-time rider coordinates using the Haversine formula.
+- **🔔 Foreground & Background Notifications (Firebase Cloud Messaging & Push)**
+  - Push and local notification pipeline via `expo-notifications` with Android notification channels (`macra-dispatch`, `macra-chat`).
+  - Web Notification API fallback for desktop/mobile browsers.
+  - Automatic dispatch alerts for new assignments, kitchen pickups, and doorstep arrivals.
+- **🌐 Live Network Telemetry (Ethernet, Wi-Fi, Cellular)**
+  - Real-time connection monitoring with `expo-network` and browser connection telemetry.
+  - Visual status chips indicating live GPS precision (±Xm) and active network interface.
 - **📊 Shift Dashboard & Live Availability**
   - Interactive online/offline toggle to pause or resume shifts.
   - Real-time shift metrics: Active assignments, completed orders, and daily earnings breakdown.

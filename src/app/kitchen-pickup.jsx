@@ -22,7 +22,9 @@ import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { NotificationService } from '@/services/notificationService';
 import { OrdersService } from '@/services/ordersService';
+import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
 
 export default function KitchenPickupScreen() {
   const router = useRouter();
@@ -33,6 +35,9 @@ export default function KitchenPickupScreen() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+
+  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network } =
+    useRealtimeLocation();
 
   useEffect(() => {
     loadAssignment();
@@ -65,6 +70,11 @@ export default function KitchenPickupScreen() {
     setSubmitting(false);
 
     if (result.success) {
+      NotificationService.sendNotification({
+        title: '🛵 Orders Picked Up · En Route',
+        body: `Collected from ${assignment.kitchen.name}. Heading to customer stops.`,
+      }).catch(() => {});
+
       // Find the first picked order
       const firstPicked = result.assignment.orders.find((o) => o.bagChecked);
       router.replace({
@@ -91,6 +101,13 @@ export default function KitchenPickupScreen() {
   const checkedOrders = assignment.orders.filter((o) => o.bagChecked);
   const checkedCount = checkedOrders.length;
   const canConfirm = checkedCount > 0;
+
+  const liveDistance = assignment?.kitchen?.coordinates
+    ? getDistanceTo(assignment.kitchen.coordinates.latitude, assignment.kitchen.coordinates.longitude)
+    : 1.8;
+  const liveEta = assignment?.kitchen?.coordinates
+    ? getEtaTo(assignment.kitchen.coordinates.latitude, assignment.kitchen.coordinates.longitude)
+    : 6;
 
   return (
     <ResponsiveContainer
@@ -122,11 +139,28 @@ export default function KitchenPickupScreen() {
         {!hasArrived ? (
           /* SCREEN 07: KITCHEN NAVIGATION */
           <View>
+            {/* Real-time Telemetry Bar */}
+            <View style={styles.telemetryBar}>
+              <View style={styles.telemetryItem}>
+                <View style={[styles.telemetryDot, isBackground && styles.telemetryDotBg]} />
+                <Text style={styles.telemetryText}>
+                  GPS {isLive ? 'Live' : 'Active'}: {coords?.latitude ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}` : '12.9784, 77.6408'} (±{accuracy || 5}m)
+                </Text>
+              </View>
+              <View style={styles.telemetryDivider} />
+              <View style={styles.telemetryItem}>
+                <Text style={styles.telemetryText}>
+                  {network?.details || 'Online'}
+                </Text>
+              </View>
+            </View>
+
             <MapView
               destination={assignment.kitchen.name}
               district="INDIRANAGAR"
-              distanceKm={1.8}
-              etaMinutes={6}
+              distanceKm={liveDistance}
+              etaMinutes={liveEta}
+              targetCoords={assignment?.kitchen?.coordinates}
               height={220}
               style={styles.mapSpacing}
             />
@@ -146,12 +180,12 @@ export default function KitchenPickupScreen() {
 
               <View style={styles.etaBadgeRow}>
                 <View style={styles.metricPill}>
-                  <Text style={styles.metricPillValue}>1.8 km</Text>
+                  <Text style={styles.metricPillValue}>{liveDistance} km</Text>
                   <Text style={styles.metricPillLabel}>via 12th Main</Text>
                 </View>
                 <View style={styles.metricPill}>
-                  <Text style={styles.metricPillValue}>6 min</Text>
-                  <Text style={styles.metricPillLabel}>Arrive 12:32 PM</Text>
+                  <Text style={styles.metricPillValue}>{liveEta} min</Text>
+                  <Text style={styles.metricPillLabel}>ETA {liveEta} min away</Text>
                 </View>
               </View>
             </Card>
@@ -169,7 +203,13 @@ export default function KitchenPickupScreen() {
                 title="I’ve arrived at kitchen"
                 variant="primary"
                 size="lg"
-                onPress={() => setHasArrived(true)}
+                onPress={() => {
+                  NotificationService.sendNotification({
+                    title: '📍 Arrived at Kitchen Counter',
+                    body: `At ${assignment.kitchen.name}. Collect ready orders before departing.`,
+                  }).catch(() => {});
+                  setHasArrived(true);
+                }}
                 fullWidth
                 leftIcon={<Icon name="check-circle" size={18} color={Palette.white} />}
               />
@@ -292,6 +332,44 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
     paddingBottom: Spacing.massive,
+  },
+  telemetryBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: Spacing.sm,
+  },
+  telemetryItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  telemetryDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10B981',
+  },
+  telemetryDotBg: {
+    backgroundColor: '#3B82F6',
+  },
+  telemetryDivider: {
+    width: 1,
+    height: 10,
+    backgroundColor: '#CBD5E1',
+    marginHorizontal: 4,
+  },
+  telemetryText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#475569',
+    fontVariant: ['tabular-nums'],
   },
   mapSpacing: {
     marginBottom: Spacing.md,

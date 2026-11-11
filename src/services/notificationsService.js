@@ -46,5 +46,10 @@ export const NotificationsService = {
     });
     return true;
   },
+
+  async addNotification(notif) {
+    notifsState.unshift(notif);
+    return true;
+  },
 };
 

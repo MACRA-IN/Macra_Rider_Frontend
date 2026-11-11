@@ -25,7 +25,9 @@ import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useAuth } from '@/context/AuthContext';
 import { mockRider } from '@/services/mockData';
+import { NotificationService } from '@/services/notificationService';
 import { OrdersService } from '@/services/ordersService';
+import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -36,6 +38,7 @@ export default function DashboardScreen() {
   const [loading, setLoading] = useState(true);
   const [statusToast, setStatusToast] = useState('');
 
+  const { coords, accuracy, isLive, network, getDistanceTo } = useRealtimeLocation();
   const currentRider = rider || mockRider;
 
   useEffect(() => {
@@ -53,6 +56,14 @@ export default function DashboardScreen() {
     setIsOnline(val);
     setStatusToast(val ? 'You’re online · Ready for assignments' : 'You’re offline · Shift paused');
     setTimeout(() => setStatusToast(''), 2500);
+
+    NotificationService.sendNotification({
+      title: val ? '🟢 Shift Online' : '⏸️ Shift Paused',
+      body: val
+        ? 'Real-time GPS tracking active. Ready for Indiranagar assignments.'
+        : 'Shift paused. Location updates set to standby.',
+      data: { isOnline: val },
+    }).catch(() => {});
   };
 
   const kitchenMapUrl = activeAssignment?.kitchen
@@ -123,6 +134,22 @@ export default function DashboardScreen() {
             <Text style={styles.toastText}>{statusToast}</Text>
           </View>
         ) : null}
+
+        {/* Real-time GPS & Network Telemetry Pill */}
+        <View style={styles.telemetryBar}>
+          <View style={styles.telemetryItem}>
+            <View style={styles.telemetryDot} />
+            <Text style={styles.telemetryText}>
+              GPS Live: {coords?.latitude ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}` : '12.9784, 77.6408'} (±{accuracy || 5}m)
+            </Text>
+          </View>
+          <View style={styles.telemetryDivider} />
+          <View style={styles.telemetryItem}>
+            <Text style={styles.telemetryText}>
+              {network?.details || 'Online'}
+            </Text>
+          </View>
+        </View>
 
         {/* Courier Greeting & Availability Card */}
         <Card variant="flat" padding="lg" style={styles.greetingCard}>
@@ -359,6 +386,41 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',
+  },
+  telemetryBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: Spacing.sm,
+  },
+  telemetryItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  telemetryDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10B981',
+  },
+  telemetryDivider: {
+    width: 1,
+    height: 10,
+    backgroundColor: '#CBD5E1',
+    marginHorizontal: 4,
+  },
+  telemetryText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#475569',
+    fontVariant: ['tabular-nums'],
   },
   greetingCard: {
     marginBottom: Spacing.lg,

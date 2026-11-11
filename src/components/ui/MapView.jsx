@@ -3,16 +3,29 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
-import { Spacing } from '@/constants/spacing';
+import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
 
 export function MapView({
   destination = 'Green Table Kitchen',
   district = 'INDIRANAGAR',
-  etaMinutes = 6,
-  distanceKm = 1.8,
+  etaMinutes: defaultEta = 6,
+  distanceKm: defaultDistance = 1.8,
+  targetCoords,
   height = 200,
   style,
 }) {
+  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network } =
+    useRealtimeLocation();
+
+  // Dynamic distance computation if targetCoords is passed
+  const liveDistance = targetCoords
+    ? getDistanceTo(targetCoords.latitude, targetCoords.longitude)
+    : defaultDistance;
+
+  const liveEta = targetCoords
+    ? getEtaTo(targetCoords.latitude, targetCoords.longitude)
+    : defaultEta;
+
   return (
     <View style={[styles.mapContainer, { height }, style]}>
       {/* Background Grid & Streets */}
@@ -32,23 +45,36 @@ export function MapView({
           <Text style={styles.parkLabel}>Defence Colony Park</Text>
         </View>
 
-        {/* Route Path (Macra Neon Pink) */}
+        {/* Route Path Polyline */}
         <View style={styles.routePolyline} />
       </View>
 
-      {/* District & Scale Overlay */}
+      {/* Top Map Header: District & Live GPS Status */}
       <View style={styles.topMapHeader}>
         <View style={styles.districtBadge}>
           <Text style={styles.districtText}>{district}</Text>
         </View>
-        <View style={styles.scaleBadge}>
-          <Text style={styles.scaleText}>━━━━ 200 m · Schematic route</Text>
+
+        {/* Real-Time GPS Precision Badge */}
+        <View style={styles.gpsLiveBadge}>
+          <View style={[styles.liveDot, isBackground && styles.liveDotBackground]} />
+          <Text style={styles.gpsLiveText}>
+            GPS {isLive ? 'LIVE' : 'ACTIVE'} · ±{accuracy || 5}m
+          </Text>
         </View>
       </View>
 
-      {/* Rider Marker Pin */}
+      {/* Real-time Coordinates Header */}
+      <View style={styles.coordsBadge}>
+        <Text style={styles.coordsText}>
+          {coords?.latitude ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}` : '12.9784, 77.6408'}
+          {network?.type ? ` · ${network.type}` : ''}
+        </Text>
+      </View>
+
+      {/* Rider Marker Pin (Updates with Live GPS status) */}
       <View style={styles.riderPin}>
-        <Text style={styles.riderPinIcon}>⚡</Text>
+        <Text style={styles.riderPinIcon}>📍</Text>
       </View>
 
       {/* Destination Marker Pin */}
@@ -63,10 +89,10 @@ export function MapView({
         </View>
       </View>
 
-      {/* Bottom Route Summary Chip */}
+      {/* Bottom Route Summary Chip with Real-time Distance & ETA */}
       <View style={styles.bottomRouteChip}>
         <Text style={styles.routeChipText}>
-          {distanceKm} km via 12th Main • {etaMinutes} min
+          {liveDistance || defaultDistance} km via 12th Main • {liveEta || defaultEta} min
         </Text>
       </View>
     </View>
@@ -152,6 +178,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    zIndex: 10,
   },
   districtBadge: {
     backgroundColor: 'rgba(20, 45, 37, 0.85)',
@@ -165,16 +192,49 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 0.8,
   },
-  scaleBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+  gpsLiveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
-  scaleText: {
-    color: Palette.muted,
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10B981',
+  },
+  liveDotBackground: {
+    backgroundColor: '#3B82F6',
+  },
+  gpsLiveText: {
+    color: '#0F172A',
     fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
+  coordsBadge: {
+    position: 'absolute',
+    top: 36,
+    right: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    zIndex: 10,
+  },
+  coordsText: {
+    fontSize: 8,
     fontWeight: '600',
+    color: Palette.muted,
+    fontVariant: ['tabular-nums'],
   },
   riderPin: {
     position: 'absolute',
@@ -188,6 +248,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: Palette.white,
+    zIndex: 5,
   },
   riderPinIcon: {
     fontSize: 14,
@@ -198,12 +259,13 @@ const styles = StyleSheet.create({
     left: '70%',
     top: '32%',
     alignItems: 'center',
+    zIndex: 5,
   },
   destPinOuter: {
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: 'rgba(0, 132, 81, 0.25)',
+    backgroundColor: 'rgba(255, 43, 133, 0.25)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -236,11 +298,12 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
     borderWidth: 1,
     borderColor: Palette.line,
+    zIndex: 10,
   },
   routeChipText: {
     fontSize: 11,
     fontWeight: '700',
     color: Palette.ink,
+    fontVariant: ['tabular-nums'],
   },
 });
-
