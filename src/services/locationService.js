@@ -21,22 +21,12 @@ if (Platform.OS !== 'web') {
   });
 }
 
-// Default fallback reference coordinates (Indiranagar / Central dispatch zone)
-const DEFAULT_CENTER = {
-  latitude: 12.9784,
-  longitude: 77.6408,
-  accuracy: 8,
-  heading: 45,
-  speed: 5.5, // m/s (~20 km/h)
-  altitude: 920,
-};
-
 let currentPosition = {
-  coords: { ...DEFAULT_CENTER },
-  timestamp: Date.now(),
+  coords: null, // Only populated when genuine GPS fix is acquired
+  timestamp: null,
   isLive: false,
   isBackground: false,
-  address: '12th Main Road, Indiranagar, Bengaluru',
+  address: 'Acquiring real-time location...',
 };
 
 const subscribers = new Set();
@@ -47,7 +37,7 @@ let isTrackingActive = false;
 
 // Haversine distance calculator in kilometers
 export function calculateDistanceKm(lat1, lon1, lat2, lon2) {
-  if (!lat1 || !lon1 || !lat2 || !lon2) return 0;
+  if (!lat1 || !lon1 || !lat2 || !lon2) return null;
   const R = 6371; // Earth radius in km
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
@@ -70,6 +60,42 @@ export function calculateEtaMinutes(distanceKm, speedKmh = 22) {
 
 export const LocationService = {
   /**
+   * Check permissions status without triggering prompt
+   */
+  async checkPermissions() {
+    try {
+      if (Platform.OS === 'web') {
+        if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+          try {
+            const status = await navigator.permissions.query({ name: 'geolocation' });
+            return {
+              granted: status.state === 'granted',
+              denied: status.state === 'denied',
+              prompt: status.state === 'prompt',
+            };
+          } catch {
+            // Some browsers do not support permissions.query for geolocation
+          }
+        }
+        return {
+          granted: currentPosition.isLive && currentPosition.coords !== null,
+          denied: false,
+          prompt: !currentPosition.isLive,
+        };
+      }
+
+      const { status } = await Location.getForegroundPermissionsAsync();
+      return {
+        granted: status === 'granted',
+        denied: status === 'denied',
+        prompt: status === 'undetermined',
+      };
+    } catch {
+      return { granted: false, denied: false, prompt: true };
+    }
+  },
+
+  /**
    * Request permissions across Web, iOS, and Android
    */
   async requestPermissions() {
@@ -78,12 +104,28 @@ export const LocationService = {
         if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
           return new Promise((resolve) => {
             navigator.geolocation.getCurrentPosition(
-              () => resolve({ granted: true, canBackground: true }),
+              (pos) => {
+                this._handleNewPosition(
+                  {
+                    coords: {
+                      latitude: pos.coords.latitude,
+                      longitude: pos.coords.longitude,
+                      accuracy: Math.round(pos.coords.accuracy || 5),
+                      heading: pos.coords.heading || 0,
+                      speed: pos.coords.speed || 0,
+                      altitude: pos.coords.altitude || 0,
+                    },
+                    timestamp: pos.timestamp,
+                  },
+                  false
+                );
+                resolve({ granted: true, canBackground: true });
+              },
               (err) => {
                 console.warn('Web Geolocation permission notice:', err.message);
                 resolve({ granted: false, canBackground: false });
               },
-              { enableHighAccuracy: true, timeout: 6000 }
+              { enableHighAccuracy: true, timeout: 8000 }
             );
           });
         }
@@ -119,6 +161,7 @@ export const LocationService = {
     if (isTrackingActive) return true;
 
     const { granted } = await this.requestPermissions();
+    if (!granted) return false;
 
     if (Platform.OS === 'web') {
       this._startWebTracking();
@@ -195,7 +238,7 @@ export const LocationService = {
           },
           timestamp: pos.timestamp,
         },
-        document.hidden // marks whether this fix came while in background
+        typeof document !== 'undefined' ? document.hidden : false
       );
     };
 
@@ -218,8 +261,6 @@ export const LocationService = {
     });
 
     // 3. Unthrottled Web Worker for accurate background browser tab updates:
-    // Web browsers throttle setInterval in background tabs to 1min+. A Web Worker runs on an
-    // isolated thread and fires pulses every 4 seconds without throttling.
     try {
       if (typeof Worker !== 'undefined' && typeof Blob !== 'undefined') {
         const workerBlob = new Blob(
@@ -244,7 +285,6 @@ export const LocationService = {
 
         webWorker = new Worker(URL.createObjectURL(workerBlob));
         webWorker.onmessage = () => {
-          // When worker pings, request fresh precise GPS coordinate fix
           navigator.geolocation.getCurrentPosition(handleSuccess, handleError, {
             enableHighAccuracy: true,
             maximumAge: 0,
@@ -257,7 +297,7 @@ export const LocationService = {
       console.warn('Web Worker setup notice:', e);
     }
 
-    // 4. Page Visibility API listener: immediately refresh location the instant user returns or switches tabs
+    // 4. Page Visibility API listener: immediately refresh location the instant user returns
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         navigator.geolocation.getCurrentPosition(handleSuccess, handleError, {
@@ -270,7 +310,7 @@ export const LocationService = {
   },
 
   /**
-   * Internal processor for any incoming GPS coordinate
+   * Internal processor for incoming GPS coordinates
    */
   async _handleNewPosition(loc, isBackground = false) {
     if (!loc || !loc.coords) return;
@@ -278,7 +318,7 @@ export const LocationService = {
     const coords = {
       latitude: loc.coords.latitude,
       longitude: loc.coords.longitude,
-      accuracy: Math.round(loc.coords.accuracy || 6),
+      accuracy: Math.round(loc.coords.accuracy || 5),
       heading: loc.coords.heading || 0,
       speed: loc.coords.speed ? parseFloat((loc.coords.speed * 3.6).toFixed(1)) : 0, // km/h
       altitude: loc.coords.altitude || 0,
@@ -295,25 +335,60 @@ export const LocationService = {
     // Broadcast to all active UI screens immediately
     this._broadcast();
 
-    // Debounced reverse geocoding to obtain street address
+    // Reverse geocoding to resolve real address
     this._resolveAddress(coords.latitude, coords.longitude);
   },
 
   async _resolveAddress(lat, lng) {
     try {
       if (Platform.OS === 'web') {
-        // Quick local area determination for hyper-local Bengaluru quick-commerce
-        currentPosition.address = `12th Main Rd, Indiranagar, Bengaluru (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+        // Reverse geocoding via OpenStreetMap Nominatim
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
+
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
+          {
+            signal: controller.signal,
+            headers: { Accept: 'application/json' },
+          }
+        );
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          const data = await res.json();
+          const road =
+            data.address?.road ||
+            data.address?.suburb ||
+            data.address?.neighbourhood ||
+            data.address?.residential;
+          const city =
+            data.address?.city ||
+            data.address?.town ||
+            data.address?.city_district ||
+            data.address?.state_district;
+          if (road) {
+            currentPosition.address = `${road}${city ? `, ${city}` : ''}`;
+            this._broadcast();
+            return;
+          }
+        }
       } else {
         const [geo] = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
         if (geo) {
           const parts = [geo.street, geo.name, geo.district, geo.city].filter(Boolean);
-          currentPosition.address = parts.join(', ') || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+          if (parts.length > 0) {
+            currentPosition.address = parts.join(', ');
+            this._broadcast();
+            return;
+          }
         }
       }
     } catch {
-      currentPosition.address = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      // Fallback to formatted coordinates
     }
+
+    currentPosition.address = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
     this._broadcast();
   },
 
@@ -367,4 +442,3 @@ export const LocationService = {
     isTrackingActive = false;
   },
 };
-

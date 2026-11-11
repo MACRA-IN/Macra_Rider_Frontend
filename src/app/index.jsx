@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { LocationPermissionModal } from '@/components/LocationPermissionModal';
 import {
   Badge,
   Button,
@@ -17,6 +18,7 @@ import {
   Header,
   Icon,
   LoadingIndicator,
+  MiniMapView,
   ResponsiveContainer,
 } from '@/components/ui';
 import { Palette } from '@/constants/colors';
@@ -24,10 +26,11 @@ import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useAuth } from '@/context/AuthContext';
+import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
+import { LocationService } from '@/services/locationService';
 import { mockRider } from '@/services/mockData';
 import { NotificationService } from '@/services/notificationService';
 import { OrdersService } from '@/services/ordersService';
-import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -37,13 +40,22 @@ export default function DashboardScreen() {
   const [isOnline, setIsOnline] = useState(true);
   const [loading, setLoading] = useState(true);
   const [statusToast, setStatusToast] = useState('');
+  const [showLocationModal, setShowLocationModal] = useState(false);
 
-  const { coords, accuracy, isLive, network, getDistanceTo } = useRealtimeLocation();
+  const { coords, accuracy, isLive, network, address, getDistanceTo, getEtaTo } = useRealtimeLocation();
   const currentRider = rider || mockRider;
 
   useEffect(() => {
     loadAssignment();
+    checkLocationPermission();
   }, []);
+
+  const checkLocationPermission = async () => {
+    const perm = await LocationService.checkPermissions();
+    if (!perm.granted) {
+      setShowLocationModal(true);
+    }
+  };
 
   const loadAssignment = async () => {
     setLoading(true);
@@ -81,6 +93,12 @@ export default function DashboardScreen() {
     }
   };
 
+  const handleLocationPermissionGranted = () => {
+    setShowLocationModal(false);
+    setStatusToast('Real-time GPS lock verified · Live dispatch active');
+    setTimeout(() => setStatusToast(''), 3000);
+  };
+
   if (loading) {
     return (
       <ResponsiveContainer>
@@ -88,6 +106,15 @@ export default function DashboardScreen() {
       </ResponsiveContainer>
     );
   }
+
+  // Live dynamic metrics to kitchen
+  const dynamicKitchenDistance = activeAssignment?.kitchen?.coordinates && coords
+    ? getDistanceTo(activeAssignment.kitchen.coordinates.latitude, activeAssignment.kitchen.coordinates.longitude)
+    : activeAssignment?.distanceKm || 1.8;
+
+  const dynamicKitchenEta = activeAssignment?.kitchen?.coordinates && coords
+    ? getEtaTo(activeAssignment.kitchen.coordinates.latitude, activeAssignment.kitchen.coordinates.longitude)
+    : activeAssignment?.etaMinutes || 6;
 
   return (
     <ResponsiveContainer
@@ -127,6 +154,13 @@ export default function DashboardScreen() {
           }
         />
       }>
+      {/* Location Permission Verification Modal */}
+      <LocationPermissionModal
+        visible={showLocationModal}
+        onPermissionGranted={handleLocationPermissionGranted}
+        onDismiss={() => setShowLocationModal(false)}
+      />
+
       <View style={styles.content}>
         {/* Status Toast Notification */}
         {statusToast ? (
@@ -135,12 +169,23 @@ export default function DashboardScreen() {
           </View>
         ) : null}
 
-        {/* Real-time GPS & Network Telemetry Pill */}
-        <View style={styles.telemetryBar}>
+        {/* Real-time GPS & Network Telemetry Pill (Tap to re-verify location permissions) */}
+        <Pressable
+          onPress={() => setShowLocationModal(true)}
+          style={styles.telemetryBar}
+          accessibilityRole="button"
+          accessibilityLabel="GPS status indicator. Tap to review location permissions">
           <View style={styles.telemetryItem}>
-            <View style={styles.telemetryDot} />
+            <View
+              style={[
+                styles.telemetryDot,
+                !isLive && styles.telemetryDotSearching,
+              ]}
+            />
             <Text style={styles.telemetryText}>
-              GPS Live: {coords?.latitude ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}` : '12.9784, 77.6408'} (±{accuracy || 5}m)
+              {isLive && coords
+                ? `GPS Live: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)} (±${accuracy || 5}m)`
+                : 'GPS: Acquiring satellite fix · Tap to verify'}
             </Text>
           </View>
           <View style={styles.telemetryDivider} />
@@ -149,7 +194,7 @@ export default function DashboardScreen() {
               {network?.details || 'Online'}
             </Text>
           </View>
-        </View>
+        </Pressable>
 
         {/* Courier Greeting & Availability Card */}
         <Card variant="flat" padding="lg" style={styles.greetingCard}>
@@ -237,10 +282,27 @@ export default function DashboardScreen() {
           </Pressable>
         </View>
 
-        {/* Point 4: Active Kitchen Section (Not Active Assignment) */}
+        {/* Real-Time Mini Map Section */}
         <View style={styles.sectionHeaderRow}>
+          <Text style={[styles.sectionTitle, Typography.h3]}>Live route radar</Text>
+          <Text style={styles.sectionSubtitle}>
+            {isLive ? `GPS Locked · ±${accuracy || 5}m` : 'Acquiring GPS fix...'}
+          </Text>
+        </View>
+
+        <MiniMapView
+          destination={activeAssignment?.kitchen?.name || 'Green Table Kitchen'}
+          district={activeAssignment?.kitchen?.location?.split(',')?.[1]?.trim()?.toUpperCase() || 'INDIRANAGAR'}
+          targetCoords={activeAssignment?.kitchen?.coordinates || { latitude: 12.9784, longitude: 77.6408 }}
+          style={styles.miniMapCard}
+        />
+
+        {/* Active Kitchen Section */}
+        <View style={[styles.sectionHeaderRow, { marginTop: Spacing.lg }]}>
           <Text style={[styles.sectionTitle, Typography.h3]}>Active kitchen</Text>
-          <Text style={styles.sectionSubtitle}>Madhapur · 2 orders</Text>
+          <Text style={styles.sectionSubtitle}>
+            {activeAssignment?.kitchen?.location || 'Indiranagar'} · 2 orders
+          </Text>
         </View>
 
         {activeAssignment && (
@@ -281,6 +343,9 @@ export default function DashboardScreen() {
 
             <View style={styles.metaBadgeRow}>
               <Text style={styles.metaBadge}>2 orders · 2 stops</Text>
+              <Text style={styles.metaBadge}>
+                {dynamicKitchenDistance !== null ? `${dynamicKitchenDistance} km` : '1.8 km'} · {dynamicKitchenEta !== null ? `${dynamicKitchenEta} min` : '6 min'}
+              </Text>
               <Text style={styles.metaBadge}>Pickup by {activeAssignment.pickupDeadline}</Text>
             </View>
 
@@ -299,7 +364,7 @@ export default function DashboardScreen() {
               ))}
             </View>
 
-            {/* Point 5: "Show orders" button with white text */}
+            {/* "Show orders" button with white text */}
             <View style={styles.cardActionRow}>
               <Button
                 title="Show orders"
@@ -410,6 +475,9 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: '#10B981',
   },
+  telemetryDotSearching: {
+    backgroundColor: '#F59E0B',
+  },
   telemetryDivider: {
     width: 1,
     height: 10,
@@ -495,7 +563,7 @@ const styles = StyleSheet.create({
   metricsGrid: {
     flexDirection: 'row',
     gap: Spacing.sm,
-    marginBottom: Spacing.xl,
+    marginBottom: Spacing.lg,
   },
   metricTile: {
     flex: 1,
@@ -534,6 +602,9 @@ const styles = StyleSheet.create({
   sectionSubtitle: {
     ...Typography.caption,
     color: Palette.muted,
+  },
+  miniMapCard: {
+    marginBottom: Spacing.sm,
   },
   kitchenCard: {
     marginBottom: Spacing.xl,

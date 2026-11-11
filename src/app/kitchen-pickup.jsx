@@ -144,7 +144,9 @@ export default function KitchenPickupScreen() {
               <View style={styles.telemetryItem}>
                 <View style={[styles.telemetryDot, isBackground && styles.telemetryDotBg]} />
                 <Text style={styles.telemetryText}>
-                  GPS {isLive ? 'Live' : 'Active'}: {coords?.latitude ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}` : '12.9784, 77.6408'} (±{accuracy || 5}m)
+                  {coords
+                    ? `GPS Live: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)} (±${accuracy || 5}m)`
+                    : 'GPS: Acquiring satellite lock...'}
                 </Text>
               </View>
               <View style={styles.telemetryDivider} />

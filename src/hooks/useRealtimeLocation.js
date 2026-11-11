@@ -46,15 +46,14 @@ export function useRealtimeLocation() {
 
   return {
     location,
-    coords: location.coords,
-    address: location.address,
-    isLive: location.isLive,
-    isBackground: location.isBackground,
-    accuracy: location.coords.accuracy,
-    speedKmh: location.coords.speed,
+    coords: location?.coords || null,
+    address: location?.address || '',
+    isLive: Boolean(location?.isLive && location?.coords),
+    isBackground: Boolean(location?.isBackground),
+    accuracy: location?.coords?.accuracy || null,
+    speedKmh: location?.coords?.speed || 0,
     network,
     getDistanceTo,
     getEtaTo,
   };
 }
-

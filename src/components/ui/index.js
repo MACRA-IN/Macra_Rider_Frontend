@@ -7,6 +7,7 @@ export { Icon } from './Icon';
 export { Input } from './Input';
 export { LoadingIndicator } from './LoadingIndicator';
 export { MapView } from './MapView';
+export { MiniMapView } from './MiniMapView';
 export { OtpInput } from './OtpInput';
 export { ResponsiveContainer } from './ResponsiveContainer';
 export { SwipeButton } from './SwipeButton';

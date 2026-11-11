@@ -1,5 +1,12 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useMemo } from 'react';
+import {
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
@@ -12,44 +19,88 @@ export function MapView({
   distanceKm: defaultDistance = 1.8,
   targetCoords,
   height = 200,
+  isMini = false,
+  showExternalLink = true,
   style,
 }) {
-  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network } =
+  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network, address } =
     useRealtimeLocation();
 
   // Dynamic distance computation if targetCoords is passed
-  const liveDistance = targetCoords
+  const liveDistance = targetCoords && coords
     ? getDistanceTo(targetCoords.latitude, targetCoords.longitude)
     : defaultDistance;
 
-  const liveEta = targetCoords
+  const liveEta = targetCoords && coords
     ? getEtaTo(targetCoords.latitude, targetCoords.longitude)
     : defaultEta;
 
+  // External navigation URL (Google Maps directions from current position to destination)
+  const navUrl = useMemo(() => {
+    if (coords && targetCoords) {
+      return `https://www.google.com/maps/dir/?api=1&origin=${coords.latitude},${coords.longitude}&destination=${targetCoords.latitude},${targetCoords.longitude}&travelmode=two-wheeler`;
+    }
+    if (targetCoords) {
+      return `https://www.google.com/maps/search/?api=1&query=${targetCoords.latitude},${targetCoords.longitude}`;
+    }
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(destination)}`;
+  }, [coords, targetCoords, destination]);
+
+  const handleOpenNav = () => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.open(navUrl, '_blank');
+    } else {
+      Linking.openURL(navUrl).catch(() => {});
+    }
+  };
+
+  // OpenStreetMap embed URL for Web platform
+  const osmUrl = useMemo(() => {
+    if (!coords) return null;
+    const deltaLat = isMini ? 0.0035 : 0.006;
+    const deltaLon = isMini ? 0.0045 : 0.008;
+    const minLon = (coords.longitude - deltaLon).toFixed(5);
+    const minLat = (coords.latitude - deltaLat).toFixed(5);
+    const maxLon = (coords.longitude + deltaLon).toFixed(5);
+    const maxLat = (coords.latitude + deltaLat).toFixed(5);
+    return `https://www.openstreetmap.org/export/embed.html?bbox=${minLon}%2C${minLat}%2C${maxLon}%2C${maxLat}&layer=mapnik&marker=${coords.latitude}%2C${coords.longitude}`;
+  }, [coords, isMini]);
+
   return (
-    <View style={[styles.mapContainer, { height }, style]}>
-      {/* Background Grid & Streets */}
-      <View style={styles.gridOverlay}>
-        {/* Road 1: 100 Feet Road */}
-        <View style={styles.streetHorizontal}>
-          <Text style={styles.streetName}>100 Feet Road</Text>
+    <View style={[styles.mapContainer, { height }, isMini && styles.miniMapContainer, style]}>
+      {/* 1. Real Map Tile View for Web */}
+      {Platform.OS === 'web' && osmUrl ? (
+        <View style={styles.webMapFrame}>
+          <iframe
+            src={osmUrl}
+            style={{
+              width: '100%',
+              height: '100%',
+              border: 0,
+              filter: 'contrast(1.05) saturate(1.1)',
+              pointerEvents: isMini ? 'none' : 'auto',
+            }}
+            title="Real-time Live GPS Map"
+            loading="lazy"
+          />
         </View>
-
-        {/* Road 2: 12th Main Road */}
-        <View style={styles.streetVertical}>
-          <Text style={styles.streetNameVertical}>12th Main Road</Text>
+      ) : (
+        /* Fallback / Native Vector Radar Map */
+        <View style={styles.gridOverlay}>
+          <View style={styles.streetHorizontal}>
+            <Text style={styles.streetName}>100 Feet Road</Text>
+          </View>
+          <View style={styles.streetVertical}>
+            <Text style={styles.streetNameVertical}>12th Main Road</Text>
+          </View>
+          <View style={styles.parkBlock}>
+            <Text style={styles.parkLabel}>Defence Colony Park</Text>
+          </View>
+          <View style={styles.routePolyline} />
         </View>
+      )}
 
-        {/* Park area */}
-        <View style={styles.parkBlock}>
-          <Text style={styles.parkLabel}>Defence Colony Park</Text>
-        </View>
-
-        {/* Route Path Polyline */}
-        <View style={styles.routePolyline} />
-      </View>
-
-      {/* Top Map Header: District & Live GPS Status */}
+      {/* Top Map Header: District & Real-Time GPS Status */}
       <View style={styles.topMapHeader}>
         <View style={styles.districtBadge}>
           <Text style={styles.districtText}>{district}</Text>
@@ -57,24 +108,33 @@ export function MapView({
 
         {/* Real-Time GPS Precision Badge */}
         <View style={styles.gpsLiveBadge}>
-          <View style={[styles.liveDot, isBackground && styles.liveDotBackground]} />
+          <View
+            style={[
+              styles.liveDot,
+              !isLive && styles.liveDotSearching,
+              isBackground && styles.liveDotBackground,
+            ]}
+          />
           <Text style={styles.gpsLiveText}>
-            GPS {isLive ? 'LIVE' : 'ACTIVE'} · ±{accuracy || 5}m
+            {isLive ? `GPS LIVE · ±${accuracy || 5}m` : 'ACQUIRING GPS...'}
           </Text>
         </View>
       </View>
 
-      {/* Real-time Coordinates Header */}
+      {/* Real-time Coordinates / Address Badge */}
       <View style={styles.coordsBadge}>
         <Text style={styles.coordsText}>
-          {coords?.latitude ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}` : '12.9784, 77.6408'}
+          {coords ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}` : 'Connecting to GPS...'}
           {network?.type ? ` · ${network.type}` : ''}
         </Text>
       </View>
 
-      {/* Rider Marker Pin (Updates with Live GPS status) */}
-      <View style={styles.riderPin}>
-        <Text style={styles.riderPinIcon}>📍</Text>
+      {/* Rider Marker Pin with Radar Pulse */}
+      <View style={styles.riderPinContainer}>
+        <View style={styles.riderPulseWave} />
+        <View style={styles.riderPin}>
+          <Text style={styles.riderPinIcon}>📍</Text>
+        </View>
       </View>
 
       {/* Destination Marker Pin */}
@@ -89,11 +149,24 @@ export function MapView({
         </View>
       </View>
 
-      {/* Bottom Route Summary Chip with Real-time Distance & ETA */}
-      <View style={styles.bottomRouteChip}>
-        <Text style={styles.routeChipText}>
-          {liveDistance || defaultDistance} km via 12th Main • {liveEta || defaultEta} min
-        </Text>
+      {/* Bottom Route Summary Chip with Real-time Distance, ETA & Navigation Link */}
+      <View style={styles.bottomBarContainer}>
+        <View style={styles.bottomRouteChip}>
+          <Text style={styles.routeChipText}>
+            {liveDistance !== null ? `${liveDistance} km` : `${defaultDistance} km`} • {liveEta !== null ? `${liveEta} min` : `${defaultEta} min`}
+          </Text>
+        </View>
+
+        {showExternalLink && (
+          <Pressable
+            onPress={handleOpenNav}
+            hitSlop={8}
+            style={styles.navButton}
+            accessibilityRole="link"
+            accessibilityLabel={`Navigate to ${destination} on Google Maps`}>
+            <Text style={styles.navButtonText}>Navigate ↗</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -102,12 +175,19 @@ export function MapView({
 const styles = StyleSheet.create({
   mapContainer: {
     width: '100%',
-    backgroundColor: '#F5F6F8',
+    backgroundColor: '#F1F5F9',
     borderRadius: Radius.lg,
     overflow: 'hidden',
     position: 'relative',
     borderWidth: 1,
     borderColor: Palette.line,
+  },
+  miniMapContainer: {
+    borderRadius: Radius.md,
+  },
+  webMapFrame: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#E2E8F0',
   },
   gridOverlay: {
     ...StyleSheet.absoluteFillObject,
@@ -181,7 +261,7 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   districtBadge: {
-    backgroundColor: 'rgba(20, 45, 37, 0.85)',
+    backgroundColor: 'rgba(20, 45, 37, 0.88)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: Radius.sm,
@@ -204,10 +284,13 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
     backgroundColor: '#10B981',
+  },
+  liveDotSearching: {
+    backgroundColor: '#F59E0B',
   },
   liveDotBackground: {
     backgroundColor: '#3B82F6',
@@ -215,14 +298,14 @@ const styles = StyleSheet.create({
   gpsLiveText: {
     color: '#0F172A',
     fontSize: 9,
-    fontWeight: '700',
+    fontWeight: '800',
     letterSpacing: 0.3,
   },
   coordsBadge: {
     position: 'absolute',
-    top: 36,
+    top: 38,
     right: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -232,14 +315,26 @@ const styles = StyleSheet.create({
   },
   coordsText: {
     fontSize: 8,
-    fontWeight: '600',
-    color: Palette.muted,
+    fontWeight: '700',
+    color: Palette.ink,
     fontVariant: ['tabular-nums'],
   },
-  riderPin: {
+  riderPinContainer: {
     position: 'absolute',
-    left: '18%',
-    top: '38%',
+    left: '20%',
+    top: '40%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 8,
+  },
+  riderPulseWave: {
+    position: 'absolute',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 43, 133, 0.22)',
+  },
+  riderPin: {
     width: 32,
     height: 32,
     borderRadius: 16,
@@ -248,7 +343,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: Palette.white,
-    zIndex: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 4,
   },
   riderPinIcon: {
     fontSize: 14,
@@ -259,7 +358,7 @@ const styles = StyleSheet.create({
     left: '70%',
     top: '32%',
     alignItems: 'center',
-    zIndex: 5,
+    zIndex: 8,
   },
   destPinOuter: {
     width: 16,
@@ -282,28 +381,50 @@ const styles = StyleSheet.create({
     borderRadius: Radius.sm,
     marginTop: 4,
     maxWidth: 130,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 3,
   },
   destBubbleText: {
     color: Palette.white,
     fontSize: 10,
     fontWeight: '700',
   },
-  bottomRouteChip: {
+  bottomBarContainer: {
     position: 'absolute',
     bottom: 8,
-    alignSelf: 'center',
+    left: 10,
+    right: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    zIndex: 10,
+  },
+  bottomRouteChip: {
     backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: Radius.pill,
     borderWidth: 1,
     borderColor: Palette.line,
-    zIndex: 10,
   },
   routeChipText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 10,
+    fontWeight: '800',
     color: Palette.ink,
     fontVariant: ['tabular-nums'],
+  },
+  navButton: {
+    backgroundColor: Palette.ink,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radius.pill,
+  },
+  navButtonText: {
+    color: Palette.white,
+    fontSize: 10,
+    fontWeight: '700',
   },
 });
