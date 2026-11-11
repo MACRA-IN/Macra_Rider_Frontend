@@ -206,7 +206,11 @@ export default function TrackingScreen() {
           distanceKm={liveDistance}
           etaMinutes={liveEta}
           targetCoords={localizedCustomerCoords}
-          height={220}
+          height={250}
+          calloutTitle="Order will be delivered here"
+          calloutSubtitle="Place the pin to your exact location"
+          locationSheetTitle={selectedOrder.customer.shortAddress || 'Srinivasa Nagar'}
+          locationSheetSubtitle={selectedOrder.customer.address}
           style={styles.mapSpacing}
         />
 

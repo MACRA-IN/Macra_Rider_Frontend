@@ -24,7 +24,7 @@ export function MiniMapView({
   onPressExpand,
   style,
 }) {
-  const { coords, accuracy, isLive, address, suburb, city, getDistanceTo, getEtaTo } =
+  const { coords, accuracy, isLive, address, suburb, city, syncTelemetry, getDistanceTo, getEtaTo } =
     useRealtimeLocation();
 
   const distance = targetCoords && coords
@@ -61,25 +61,33 @@ export function MiniMapView({
       {/* Header bar */}
       <View style={styles.header}>
         <View style={styles.titleRow}>
-          <View style={[styles.liveDot, !isLive && styles.liveDotSearching]} />
-          <Text style={styles.titleText}>GOOGLE MAPS · LIVE RADAR</Text>
+          <View
+            style={[
+              styles.liveDot,
+              !isLive && styles.liveDotSearching,
+              syncTelemetry?.status === 'traffic_idle' && styles.liveDotTraffic,
+            ]}
+          />
+          <Text style={styles.titleText}>LIVE ROUTE RADAR</Text>
         </View>
 
         <View style={styles.accuracyChip}>
           <Text style={styles.accuracyText}>
-            {isLive ? `±${accuracy || 5}m HIGH ACCURACY` : 'CONNECTING GPS...'}
+            {syncTelemetry?.statusLabel || (isLive ? `±${accuracy || 5}m HIGH ACCURACY` : 'CONNECTING GPS...')}
           </Text>
         </View>
       </View>
 
-      {/* Embedded Google Map */}
+      {/* Embedded Google / 3D Polygon Map with Speech Bubble Callout */}
       <MapView
         destination={destination}
         district={district}
         targetCoords={targetCoords}
-        height={155}
+        height={185}
         isMini={true}
         showExternalLink={false}
+        calloutTitle="Order pickup point · Begumpet Metro"
+        calloutSubtitle="Place the pin to your exact location"
       />
 
       {/* Real-time telemetry summary footer */}
@@ -149,6 +157,9 @@ const styles = StyleSheet.create({
   },
   liveDotSearching: {
     backgroundColor: '#F59E0B',
+  },
+  liveDotTraffic: {
+    backgroundColor: '#64748B',
   },
   titleText: {
     fontSize: 10,

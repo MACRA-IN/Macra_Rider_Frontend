@@ -29,7 +29,26 @@ let currentPosition = {
   address: 'Acquiring real-time location...',
 };
 
+// Calculated Movement Geolocation Sync State (Traffic Load Reducer)
+const MIN_DISPLACEMENT_METERS = 8; // Rider must move >= 8m to trigger sync
+const MIN_SYNC_INTERVAL_MS = 5000; // Trigger updated location every 5 seconds if rider moves
+
+let lastSyncedPosition = {
+  coords: null,
+  timestamp: 0,
+};
+
+let syncTelemetry = {
+  lastSyncedAt: null,
+  displacementMeters: 0,
+  status: 'traffic_idle', // 'traffic_idle' | 'moving_synced' | 'initializing'
+  statusLabel: 'Standing By',
+  syncedCount: 0,
+  idleSkippedCount: 0,
+};
+
 const subscribers = new Set();
+const backendSyncSubscribers = new Set();
 let nativeWatchSubscription = null;
 let webWatchId = null;
 let webWorker = null;
@@ -342,8 +361,120 @@ export const LocationService = {
     // Broadcast to all active UI screens immediately
     this._broadcast();
 
+    // Calculate displacement & trigger backend sync every 5s only if rider moved >= 8m
+    this._processBackendSync(coords, currentPosition.timestamp);
+
     // Reverse geocoding to resolve real address (debounced and cached)
     this._resolveAddress(coords.latitude, coords.longitude);
+  },
+
+  /**
+   * Calculated movement sync logic:
+   * - Trigger updated location every 5 seconds if rider moves (displacement >= 8m).
+   * - If rider is stationary or stuck in traffic (e.g. 2+ min), NO location requests are sent to backend.
+   */
+  _processBackendSync(coords, timestamp) {
+    const now = timestamp || Date.now();
+
+    // 1. First GPS fix acquired
+    if (!lastSyncedPosition.coords) {
+      lastSyncedPosition = {
+        coords: { ...coords },
+        timestamp: now,
+      };
+      syncTelemetry = {
+        lastSyncedAt: new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        displacementMeters: 0,
+        status: 'moving_synced',
+        statusLabel: 'GPS Initialized · Synced',
+        syncedCount: 1,
+        idleSkippedCount: 0,
+      };
+      this._emitBackendSync(coords, 0);
+      return;
+    }
+
+    // 2. Calculate Haversine displacement from last synced position
+    const distanceKm = calculateDistanceKm(
+      lastSyncedPosition.coords.latitude,
+      lastSyncedPosition.coords.longitude,
+      coords.latitude,
+      coords.longitude
+    );
+    const displacementMeters = distanceKm !== null ? Math.round(distanceKm * 1000) : 0;
+    const timeSinceLastSyncMs = now - lastSyncedPosition.timestamp;
+
+    // 3. Traffic check: if displacement is under 8 meters, rider is stationary or stuck in traffic
+    if (displacementMeters < MIN_DISPLACEMENT_METERS) {
+      syncTelemetry.displacementMeters = displacementMeters;
+      syncTelemetry.idleSkippedCount += 1;
+      syncTelemetry.status = 'traffic_idle';
+
+      const idleDurationSec = Math.round(timeSinceLastSyncMs / 1000);
+      if (idleDurationSec >= 60) {
+        const mins = Math.floor(idleDurationSec / 60);
+        const secs = idleDurationSec % 60;
+        syncTelemetry.statusLabel = `Traffic Idle (${mins}m ${secs}s) · 0 Load`;
+      } else {
+        syncTelemetry.statusLabel = 'Traffic Idle · Backend Load: 0';
+      }
+
+      // Do NOT send to backend! Saves server capacity and prevents unnecessary database writes.
+      return;
+    }
+
+    // 4. Rider is moving: check if 5 seconds elapsed since last backend sync
+    if (timeSinceLastSyncMs >= MIN_SYNC_INTERVAL_MS) {
+      lastSyncedPosition = {
+        coords: { ...coords },
+        timestamp: now,
+      };
+      syncTelemetry.displacementMeters = displacementMeters;
+      syncTelemetry.syncedCount += 1;
+      syncTelemetry.lastSyncedAt = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      syncTelemetry.status = 'moving_synced';
+      syncTelemetry.statusLabel = `Moving (Δ${displacementMeters}m) · 5s Live Sync`;
+
+      // Trigger backend sync dispatch
+      this._emitBackendSync(coords, displacementMeters);
+    } else {
+      // Rider moved >= 8m, waiting for the 5s window to elapse
+      syncTelemetry.displacementMeters = displacementMeters;
+      syncTelemetry.status = 'moving_throttled';
+      syncTelemetry.statusLabel = `Moving (Δ${displacementMeters}m) · Syncing in ${Math.ceil((MIN_SYNC_INTERVAL_MS - timeSinceLastSyncMs) / 1000)}s`;
+    }
+  },
+
+  _emitBackendSync(coords, displacementMeters) {
+    const payload = {
+      coords,
+      displacementMeters,
+      speedKmh: coords.speed || 0,
+      timestamp: Date.now(),
+      status: 'active_moving',
+    };
+
+    backendSyncSubscribers.forEach((fn) => {
+      try {
+        fn(payload);
+      } catch (err) {
+        console.warn('Backend sync subscriber error:', err);
+      }
+    });
+  },
+
+  /**
+   * Subscribe to backend sync updates (fires every 5s only during movement)
+   */
+  onBackendSync(callback) {
+    backendSyncSubscribers.add(callback);
+    return () => {
+      backendSyncSubscribers.delete(callback);
+    };
+  },
+
+  getSyncTelemetry() {
+    return { ...syncTelemetry };
   },
 
   async _resolveAddress(lat, lng) {

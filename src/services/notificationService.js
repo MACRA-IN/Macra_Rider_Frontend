@@ -2,6 +2,8 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { onFirebaseMessage, requestFCMToken } from './firebase';
+
 /**
  * Enterprise Notification Service for Macra Rider
  * Full support for iOS, Android, and Web browsers (Foreground & Background).
@@ -55,10 +57,24 @@ export const NotificationService = {
         await this.registerPushToken();
       }
 
-      // 4. Set up received & response listeners on native
+      // 4. Set up received & response listeners on native and web Firebase
       if (Platform.OS !== 'web') {
         Notifications.addNotificationReceivedListener((notification) => {
           notificationListeners.forEach((fn) => fn(notification));
+        });
+      } else {
+        onFirebaseMessage((payload) => {
+          notificationListeners.forEach((fn) =>
+            fn({
+              request: {
+                content: {
+                  title: payload.notification?.title || payload.data?.title || 'Macra Dispatch',
+                  body: payload.notification?.body || payload.data?.body || '',
+                  data: payload.data || {},
+                },
+              },
+            })
+          );
         });
       }
 
@@ -105,7 +121,8 @@ export const NotificationService = {
   async registerPushToken() {
     try {
       if (Platform.OS === 'web') {
-        pushToken = `web-token-${Date.now()}`;
+        const fcmToken = await requestFCMToken();
+        pushToken = fcmToken || `fcm-web-${Date.now()}`;
         return pushToken;
       }
 

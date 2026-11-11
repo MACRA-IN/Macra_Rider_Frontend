@@ -10,11 +10,13 @@ import { NetworkService } from '@/services/networkService';
 export function useRealtimeLocation() {
   const [location, setLocation] = useState(LocationService.getCurrentPosition());
   const [network, setNetwork] = useState(NetworkService.getCurrentState());
+  const [syncTelemetry, setSyncTelemetry] = useState(LocationService.getSyncTelemetry());
 
   useEffect(() => {
     // 1. Subscribe to real-time location stream
     const unsubscribeLocation = LocationService.subscribe((newPos) => {
       setLocation(newPos);
+      setSyncTelemetry(LocationService.getSyncTelemetry());
     });
 
     // 2. Subscribe to real-time network connectivity stream
@@ -22,9 +24,15 @@ export function useRealtimeLocation() {
       setNetwork(newNet);
     });
 
+    // 3. Subscribe to backend sync events (calculated movement triggers)
+    const unsubscribeSync = LocationService.onBackendSync(() => {
+      setSyncTelemetry(LocationService.getSyncTelemetry());
+    });
+
     return () => {
       unsubscribeLocation();
       unsubscribeNetwork();
+      unsubscribeSync();
     };
   }, []);
 
@@ -55,6 +63,7 @@ export function useRealtimeLocation() {
     accuracy: location?.coords?.accuracy || null,
     speedKmh: location?.coords?.speed || 0,
     network,
+    syncTelemetry,
     getDistanceTo,
     getEtaTo,
   };
