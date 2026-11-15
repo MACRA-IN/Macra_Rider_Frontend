@@ -6,6 +6,7 @@ import {
   Linking,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -36,6 +37,17 @@ export default function ChatScreen() {
 
   const flatListRef = useRef(null);
 
+  // Lock outer webpage scroll on web so only the chat window scrolls
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prevOverflow;
+      };
+    }
+  }, []);
+
   useEffect(() => {
     loadConversations();
   }, [params.orderId]);
@@ -55,6 +67,14 @@ export default function ChatScreen() {
 
   const activeConv =
     conversations.find((c) => c.id === activeConvId) || conversations[0];
+
+  useEffect(() => {
+    if (!loading && activeConv?.messages?.length) {
+      setTimeout(() => {
+        flatListRef.current?.scrollToEnd({ animated: false });
+      }, 100);
+    }
+  }, [loading, activeConvId]);
 
   const handleSend = async (textToSend) => {
     const text = (textToSend || inputText).trim();
@@ -123,17 +143,20 @@ export default function ChatScreen() {
           <Badge label="IN PROGRESS" variant="ongoing" size="sm" />
         </View>
 
-        {/* Date Divider */}
-        <View style={styles.dateDividerRow}>
-          <Text style={styles.dateDividerText}>{activeConv.chatDate}</Text>
-        </View>
-
-        {/* Messages List */}
+        {/* Messages List (Scrollable Chat Window ONLY) */}
         <FlatList
           ref={flatListRef}
           data={activeConv.messages}
           keyExtractor={(item) => item.id}
+          style={styles.chatWindow}
           contentContainerStyle={styles.messagesList}
+          showsVerticalScrollIndicator={true}
+          keyboardShouldPersistTaps="handled"
+          ListHeaderComponent={
+            <View style={styles.dateDividerRow}>
+              <Text style={styles.dateDividerText}>{activeConv.chatDate}</Text>
+            </View>
+          }
           renderItem={({ item }) => {
             const isMe = item.sender === 'rider';
             return (
@@ -165,16 +188,21 @@ export default function ChatScreen() {
           }}
         />
 
-        {/* Quick Reply Chips from Figma */}
-        <View style={styles.quickRepliesRow}>
-          {activeConv.quickReplies?.map((reply, idx) => (
-            <Pressable
-              key={idx}
-              onPress={() => handleSend(reply)}
-              style={styles.quickChip}>
-              <Text style={styles.quickChipText}>{reply}</Text>
-            </Pressable>
-          ))}
+        {/* Quick Reply Chips (Fixed horizontal bar above input) */}
+        <View style={styles.quickRepliesContainer}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.quickRepliesContent}>
+            {activeConv.quickReplies?.map((reply, idx) => (
+              <Pressable
+                key={idx}
+                onPress={() => handleSend(reply)}
+                style={styles.quickChip}>
+                <Text style={styles.quickChipText}>{reply}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
         </View>
 
         {/* Chat Input & Privacy Reminder */}
@@ -210,7 +238,11 @@ export default function ChatScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    height: '100%',
+    width: '100%',
+    minHeight: 0,
     backgroundColor: Palette.canvas,
+    overflow: 'hidden',
   },
   callIconBtn: {
     width: 36,
@@ -229,6 +261,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Palette.line,
     gap: 12,
+    flexShrink: 0,
   },
   avatar: {
     width: 36,
@@ -266,9 +299,17 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: Radius.pill,
   },
+  chatWindow: {
+    flex: 1,
+    width: '100%',
+    minHeight: 0,
+    ...(Platform.OS === 'web' ? { overflowY: 'auto' } : {}),
+  },
   messagesList: {
     paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.sm,
+    paddingTop: Spacing.xs,
+    paddingBottom: Spacing.md,
+    flexGrow: 1,
   },
   messageBubbleRow: {
     marginVertical: 4,
@@ -319,7 +360,13 @@ const styles = StyleSheet.create({
   timestampThem: {
     color: Palette.muted,
   },
-  quickRepliesRow: {
+  quickRepliesContainer: {
+    flexShrink: 0,
+    backgroundColor: Palette.canvas,
+    borderTopWidth: 1,
+    borderTopColor: Palette.line,
+  },
+  quickRepliesContent: {
     flexDirection: 'row',
     paddingHorizontal: Spacing.lg,
     paddingVertical: 6,
@@ -339,6 +386,7 @@ const styles = StyleSheet.create({
     color: Palette.primary,
   },
   inputContainer: {
+    flexShrink: 0,
     paddingHorizontal: Spacing.lg,
     paddingTop: 8,
     paddingBottom: 20,

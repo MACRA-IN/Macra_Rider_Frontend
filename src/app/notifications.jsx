@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.massive,
+    paddingBottom: Spacing.md,
   },
   testCard: {
     marginBottom: Spacing.md,

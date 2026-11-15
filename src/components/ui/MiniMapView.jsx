@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Linking,
   Platform,
@@ -19,13 +19,28 @@ import { MapView } from './MapView';
 
 export function MiniMapView({
   destination = 'Green Table Kitchen',
+  destinationAddress = '',
+  currentLocationName = '',
+  originName = '',
   district = 'BEGUMPET',
   targetCoords,
   onPressExpand,
   style,
 }) {
-  const { coords, accuracy, isLive, address, suburb, city, syncTelemetry, getDistanceTo, getEtaTo } =
-    useRealtimeLocation();
+  const {
+    coords,
+    accuracy,
+    isLive,
+    address,
+    displayAddress,
+    suburb,
+    city,
+    syncTelemetry,
+    getDistanceTo,
+    getEtaTo,
+  } = useRealtimeLocation();
+
+  const [isMaximized, setIsMaximized] = useState(false);
 
   const distance = targetCoords && coords
     ? getDistanceTo(targetCoords.latitude, targetCoords.longitude)
@@ -52,9 +67,12 @@ export function MiniMapView({
     }
   };
 
-  const displayAddress = suburb && city
-    ? `${suburb}, ${city}`
-    : address || (coords ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}` : 'Acquiring satellite lock...');
+  const resolvedCurrentLocation =
+    (currentLocationName && currentLocationName !== 'Hyderabad, Hyderabad' ? currentLocationName : '') ||
+    (originName && originName !== 'Hyderabad, Hyderabad' ? originName : '') ||
+    displayAddress ||
+    address ||
+    (suburb && city && suburb.toLowerCase() !== city.toLowerCase() ? `${suburb}, ${city}` : suburb || city || 'Current Location');
 
   return (
     <Card variant="flat" padding="none" style={[styles.container, style]}>
@@ -71,34 +89,71 @@ export function MiniMapView({
           <Text style={styles.titleText}>LIVE ROUTE RADAR</Text>
         </View>
 
-        <View style={styles.accuracyChip}>
-          <Text style={styles.accuracyText}>
-            {syncTelemetry?.statusLabel || (isLive ? `±${accuracy || 5}m HIGH ACCURACY` : 'CONNECTING GPS...')}
-          </Text>
+        <View style={styles.headerRightActions}>
+          <View style={styles.accuracyChip}>
+            <Text style={styles.accuracyText}>
+              {syncTelemetry?.statusLabel || (isLive ? `±${accuracy || 5}m HIGH ACCURACY` : 'CONNECTING GPS...')}
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={() => {
+              if (onPressExpand) onPressExpand();
+              setIsMaximized(true);
+            }}
+            hitSlop={8}
+            style={({ pressed }) => [styles.maximizeBtn, pressed && styles.maximizeBtnPressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Maximize map view">
+            <Text style={styles.maximizeBtnIcon}>⛶</Text>
+            <Text style={styles.maximizeBtnText}>Maximize</Text>
+          </Pressable>
         </View>
       </View>
 
-      {/* Embedded Google / 3D Polygon Map with Speech Bubble Callout */}
+      {/* Real-Time Google Maps Route from Current Location to Destination */}
       <MapView
         destination={destination}
-        district={district}
+        destinationAddress={destinationAddress}
+        currentLocationName={resolvedCurrentLocation}
+        district={suburb ? suburb.toUpperCase() : district}
         targetCoords={targetCoords}
-        height={185}
+        height={190}
         isMini={true}
         showExternalLink={false}
-        calloutTitle="Order pickup point · Begumpet Metro"
-        calloutSubtitle="Place the pin to your exact location"
+        showMaximizeFab={true}
+        isMaximized={isMaximized}
+        onCloseMaximize={() => setIsMaximized(false)}
+        onToggleMaximize={() => setIsMaximized((prev) => !prev)}
       />
 
-      {/* Real-time telemetry summary footer */}
+      {/* Real-time Current Location to Destination Summary Footer */}
       <View style={styles.footer}>
-        <View style={styles.locationInfoRow}>
-          <Icon name="map-pin" size={14} color={Palette.primary} />
-          <View style={styles.addressCol}>
-            <Text style={styles.addressLabel}>LIVE RIDER POSITION</Text>
-            <Text style={styles.addressValue} numberOfLines={1}>
-              {displayAddress}
-            </Text>
+        <View style={styles.routePointsBox}>
+          {/* Current Location */}
+          <View style={styles.pointRow}>
+            <View style={styles.pointIndicatorOrigin}>
+              <View style={styles.pointDotOrigin} />
+            </View>
+            <View style={styles.pointTextCol}>
+              <Text style={styles.pointLabel}>CURRENT LOCATION</Text>
+              <Text style={styles.pointValue} numberOfLines={1}>
+                {resolvedCurrentLocation}
+              </Text>
+            </View>
+          </View>
+
+          {/* Destination */}
+          <View style={[styles.pointRow, { marginTop: 6 }]}>
+            <View style={styles.pointIndicatorDest}>
+              <View style={styles.pointDotDest} />
+            </View>
+            <View style={styles.pointTextCol}>
+              <Text style={styles.pointLabel}>DESTINATION</Text>
+              <Text style={styles.pointValue} numberOfLines={1}>
+                {destination} {destinationAddress ? `· ${destinationAddress}` : ''}
+              </Text>
+            </View>
           </View>
         </View>
 
@@ -179,30 +234,97 @@ const styles = StyleSheet.create({
     color: '#0F766E',
     letterSpacing: 0.3,
   },
+  headerRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  maximizeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: Radius.sm,
+    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.08)',
+  },
+  maximizeBtnPressed: {
+    backgroundColor: '#F1F5F9',
+    transform: [{ scale: 0.96 }],
+  },
+  maximizeBtnIcon: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  maximizeBtnText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: 0.2,
+  },
   footer: {
     padding: Spacing.md,
     gap: Spacing.xs,
     backgroundColor: Palette.white,
   },
-  locationInfoRow: {
+  routePointsBox: {
+    gap: 4,
+  },
+  pointRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 8,
   },
-  addressCol: {
+  pointIndicatorOrigin: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  pointDotOrigin: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10B981',
+  },
+  pointIndicatorDest: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#FDF2F8',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#FBCFE8',
+  },
+  pointDotDest: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#FF2B85',
+  },
+  pointTextCol: {
     flex: 1,
   },
-  addressLabel: {
-    fontSize: 9,
+  pointLabel: {
+    fontSize: 8.5,
     fontWeight: '800',
     color: Palette.muted,
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
   },
-  addressValue: {
-    fontSize: 12,
+  pointValue: {
+    fontSize: 11.5,
     fontWeight: '700',
     color: Palette.ink,
-    marginTop: 1,
+    marginTop: 0.5,
   },
   footerActionRow: {
     flexDirection: 'row',
@@ -228,17 +350,20 @@ const styles = StyleSheet.create({
     color: Palette.muted,
   },
   navigateBtn: {
-    backgroundColor: Palette.ink,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    backgroundColor: '#FF2B85',
+    paddingHorizontal: 13,
+    paddingVertical: 6,
     borderRadius: Radius.pill,
+    boxShadow: '0 2px 8px rgba(255, 43, 133, 0.38)',
   },
   navigateBtnPressed: {
-    opacity: 0.85,
+    opacity: 0.88,
+    transform: [{ scale: 0.97 }],
   },
   navigateBtnText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: Palette.white,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
   },
 });

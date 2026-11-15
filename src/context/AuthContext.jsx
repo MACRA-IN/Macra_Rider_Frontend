@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState } from 'react';
 
 import { mockRider } from '@/services/mockData';
+import { ApiClient } from '@/services/apiClient';
 
 export const DEMO_OTP = '482916';
 
@@ -34,14 +35,31 @@ export function AuthProvider({ children }) {
     setPhoneNumber(cleanDigits);
     setCountryCode(code);
 
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    try {
+      await ApiClient.auth.requestOtp(cleanDigits);
+    } catch {
+      // Graceful fallback for offline demo
+    }
+
     return { success: true };
   };
 
   const verifyOtp = async (enteredOtp) => {
-    await new Promise((resolve) => setTimeout(resolve, 400));
-
     const cleanOtp = (enteredOtp || '').replace(/\D/g, '');
+
+    // Try backend verification first
+    try {
+      const data = await ApiClient.auth.verifyOtp(phoneNumber, cleanOtp);
+      if (data && data.tokens?.accessToken) {
+        setIsAuthenticated(true);
+        setHasSeenSplash(true);
+        setRider(data.raider || mockRider);
+        return { success: true };
+      }
+    } catch {
+      // Fallback to local demo check
+    }
+
     // Allow Figma's demo code 482916, or 123456, or 638204
     if (
       cleanOtp === DEMO_OTP ||
@@ -62,6 +80,11 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    try {
+      ApiClient.auth.logout();
+    } catch {
+      // Ignore
+    }
     setIsAuthenticated(false);
     setRider(null);
     setHasSeenSplash(false);
@@ -97,4 +120,3 @@ export function useAuth() {
   }
   return context;
 }
-

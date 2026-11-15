@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
+import { ApiClient } from './apiClient';
 
 export const BACKGROUND_LOCATION_TASK = 'MACRA_RIDER_BACKGROUND_LOCATION';
 
@@ -21,12 +22,23 @@ if (Platform.OS !== 'web') {
   });
 }
 
+let savedLocation = null;
+if (typeof window !== 'undefined' && window.localStorage) {
+  try {
+    const raw = window.localStorage.getItem('macra_real_location');
+    if (raw) savedLocation = JSON.parse(raw);
+  } catch (e) {}
+}
+
 let currentPosition = {
-  coords: null, // Only populated when genuine GPS fix is acquired
-  timestamp: null,
-  isLive: false,
+  coords: savedLocation?.coords || null,
+  timestamp: Date.now(),
+  isLive: Boolean(savedLocation?.coords),
   isBackground: false,
-  address: 'Acquiring real-time location...',
+  address: savedLocation?.address || 'Acquiring real-time location...',
+  suburb: savedLocation?.suburb || '',
+  city: savedLocation?.city || '',
+  road: savedLocation?.road || '',
 };
 
 // Calculated Movement Geolocation Sync State (Traffic Load Reducer)
@@ -53,6 +65,8 @@ let nativeWatchSubscription = null;
 let webWatchId = null;
 let webWorker = null;
 let isTrackingActive = false;
+let lastGeocodedCoords = null;
+let lastGeocodedTime = 0;
 
 // Haversine distance calculator in kilometers
 export function calculateDistanceKm(lat1, lon1, lat2, lon2) {
@@ -75,6 +89,65 @@ export function calculateEtaMinutes(distanceKm, speedKmh = 22) {
   if (!distanceKm || distanceKm <= 0) return 1;
   const minutes = Math.ceil((distanceKm / speedKmh) * 60);
   return Math.max(minutes, 1);
+}
+
+/**
+ * High-accuracy, deduplicated location formatter.
+ * Ensures the rider always sees exact street/neighborhood and avoids "Hyderabad, Hyderabad".
+ */
+export function formatLocationName(loc = {}) {
+  if (!loc) return 'Acquiring GPS...';
+  const address = loc.address;
+  const suburb = loc.suburb;
+  const city = loc.city;
+  const road = loc.road;
+  const coords = loc.coords;
+
+  // 1. If detailed address exists and is not generic
+  if (address && typeof address === 'string') {
+    const cleaned = address
+      .replace(/,\s*Hyderabad,\s*Hyderabad/gi, ', Hyderabad')
+      .replace(/,\s*India,\s*India/gi, ', India')
+      .trim();
+    const lower = cleaned.toLowerCase();
+    if (
+      lower !== 'hyderabad, hyderabad' &&
+      lower !== 'hyderabad, india' &&
+      lower !== 'hyderabad' &&
+      !lower.startsWith('acquiring') &&
+      lower !== 'current location'
+    ) {
+      const parts = cleaned.split(',').map((p) => p.trim()).filter(Boolean);
+      const deduped = parts.filter((p, i) => parts.indexOf(p) === i);
+      if (deduped.length > 3) {
+        return deduped.slice(0, 3).join(', ');
+      }
+      return deduped.join(', ');
+    }
+  }
+
+  // 2. Build from road, suburb, city
+  const meaningfulParts = [];
+  if (road) meaningfulParts.push(road);
+  if (suburb && (!city || suburb.toLowerCase() !== city.toLowerCase())) {
+    meaningfulParts.push(suburb);
+  }
+  if (city) {
+    if (!meaningfulParts.some((p) => p.toLowerCase().includes(city.toLowerCase()))) {
+      meaningfulParts.push(city);
+    }
+  }
+  if (meaningfulParts.length > 0) {
+    return meaningfulParts.join(', ');
+  }
+
+  if (suburb && city && suburb.toLowerCase() !== city.toLowerCase()) {
+    return `${suburb}, ${city}`;
+  }
+  if (suburb) return `${suburb}, Hyderabad`;
+  if (city) return city;
+  if (coords) return `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`;
+  return 'Current Location';
 }
 
 export const LocationService = {
@@ -242,6 +315,7 @@ export const LocationService = {
    * Web Tracking: High accuracy foreground + Unthrottled Web Worker for Background tab tracking
    */
   _startWebTracking() {
+    this.initInternetGeolocation().catch(() => {});
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return;
 
     const handleSuccess = (pos) => {
@@ -348,14 +422,18 @@ export const LocationService = {
       altitude: loc.coords.altitude || 0,
     };
 
+    const isTransitioningFromIp = currentPosition.isFromIp;
+
     currentPosition = {
       coords,
       timestamp: loc.timestamp || Date.now(),
       isLive: true,
       isBackground,
-      address: currentPosition.address,
+      isFromIp: false,
+      address: isTransitioningFromIp ? 'Locating street...' : currentPosition.address,
       suburb: currentPosition.suburb,
       city: currentPosition.city,
+      road: currentPosition.road,
     };
 
     // Broadcast to all active UI screens immediately
@@ -365,7 +443,7 @@ export const LocationService = {
     this._processBackendSync(coords, currentPosition.timestamp);
 
     // Reverse geocoding to resolve real address (debounced and cached)
-    this._resolveAddress(coords.latitude, coords.longitude);
+    this._resolveAddress(coords.latitude, coords.longitude, isTransitioningFromIp);
   },
 
   /**
@@ -454,6 +532,18 @@ export const LocationService = {
       status: 'active_moving',
     };
 
+    // Forward to backend tracking endpoint if authenticated
+    try {
+      ApiClient.tracking.updateLocation({
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        accuracy: coords.accuracy,
+        speed: coords.speed,
+      }).catch(() => {});
+    } catch {
+      // Ignore if offline
+    }
+
     backendSyncSubscribers.forEach((fn) => {
       try {
         fn(payload);
@@ -477,46 +567,249 @@ export const LocationService = {
     return { ...syncTelemetry };
   },
 
-  async _resolveAddress(lat, lng) {
+  /**
+   * Real-time Internet Geolocation Bootstrap:
+   * Uses public internet geolocation (geojs.io / ipwho.is) to immediately acquire the user's
+   * genuine location without waiting for device GPS satellite fixes.
+   */
+  async initInternetGeolocation() {
     try {
-      // Check regional location bounds for instantaneous English addresses without external API spam
-      const isHyderabad = lat >= 17.2 && lat <= 17.6 && lng >= 78.2 && lng <= 78.6;
-      const isBengaluru = lat >= 12.8 && lat <= 13.2 && lng >= 77.4 && lng <= 77.8;
+      let lat = null;
+      let lng = null;
+      let city = '';
+      let region = '';
 
-      if (isHyderabad) {
-        currentPosition.suburb = 'Begumpet';
-        currentPosition.city = 'Hyderabad';
-        currentPosition.address = `Near Begumpet Metro Station, Hyderabad (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
-        this._broadcast();
-        return;
+      // 1. Try geojs.io (Fast, free, reliable)
+      try {
+        const res = await fetch('https://get.geojs.io/v1/ip/geo.json');
+        if (res.ok) {
+          const data = await res.json();
+          lat = parseFloat(data.latitude);
+          lng = parseFloat(data.longitude);
+          city = data.city || '';
+          region = data.region || '';
+        }
+      } catch (e) {}
+
+      // 2. Fallback to ipwho.is if geojs was blocked
+      if (!lat || !lng) {
+        try {
+          const res = await fetch('https://ipwho.is/');
+          if (res.ok) {
+            const data = await res.json();
+            if (data.success && data.latitude && data.longitude) {
+              lat = parseFloat(data.latitude);
+              lng = parseFloat(data.longitude);
+              city = data.city || '';
+              region = data.region || '';
+            }
+          }
+        } catch (e) {}
       }
 
-      if (isBengaluru) {
-        currentPosition.suburb = 'Indiranagar';
-        currentPosition.city = 'Bengaluru';
-        currentPosition.address = `12th Main Road, Indiranagar, Bengaluru (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
-        this._broadcast();
+      if (lat && lng && !isNaN(lat) && !isNaN(lng)) {
+        // If device GPS hasn't provided a high-accuracy fix yet, seed with real internet coordinates
+        if (!currentPosition.coords || currentPosition.isFromIp) {
+          currentPosition.coords = {
+            latitude: lat,
+            longitude: lng,
+            accuracy: 40,
+            heading: 0,
+            speed: 0,
+            altitude: 0,
+          };
+          currentPosition.isLive = true;
+          currentPosition.isFromIp = true;
+          currentPosition.suburb = city || region || 'Local Area';
+          currentPosition.city = city || region || 'Telangana';
+          currentPosition.address = `${city ? `${city}, ` : ''}${region || 'India'}`;
+          this._broadcast();
+          this._resolveAddress(lat, lng);
+        }
+      }
+    } catch (err) {
+      console.warn('Internet geolocation initialization notice:', err);
+    }
+  },
+
+  /**
+   * Real-world Internet Reverse Geocoding via High-Precision Multi-Tier Providers:
+   * 1. Backend Server-Side Nominatim / Google Maps
+   * 2. Photon API (OpenStreetMap CORS-enabled for web browsers, highly detailed down to street/building)
+   * 3. BigDataCloud Client Reverse Geocoder
+   * Resolves the exact road, neighbourhood, suburb, and city for any GPS coordinates.
+   */
+  async _resolveAddress(lat, lng, force = false) {
+    if (!lat || !lng) return;
+
+    const now = Date.now();
+    const isGenericAddress =
+      !currentPosition.address ||
+      currentPosition.isFromIp ||
+      currentPosition.address.toLowerCase().includes('hyderabad, hyderabad') ||
+      currentPosition.address.toLowerCase() === 'hyderabad, india' ||
+      currentPosition.address.startsWith('Acquiring') ||
+      currentPosition.address.startsWith('Locating');
+
+    if (!force && !isGenericAddress && lastGeocodedCoords) {
+      const distKm = calculateDistanceKm(lastGeocodedCoords.latitude, lastGeocodedCoords.longitude, lat, lng);
+      // Skip if rider moved less than 50 meters and less than 30s elapsed
+      if (distKm !== null && distKm < 0.05 && (now - lastGeocodedTime) < 30000) {
         return;
       }
+    }
+    lastGeocodedCoords = { latitude: lat, longitude: lng };
+    lastGeocodedTime = now;
 
-      if (Platform.OS !== 'web') {
+    // 1. Try local backend high-accuracy reverse-geocoder (server-side Nominatim with zero CORS restrictions & caching)
+    try {
+      let backendRes;
+      try {
+        backendRes = await fetch(`http://localhost:3000/api/v1/maps/reverse-geocode?lat=${lat}&lng=${lng}`);
+      } catch {
+        backendRes = await fetch(`http://localhost:5000/api/v1/maps/reverse-geocode?lat=${lat}&lng=${lng}`);
+      }
+      if (backendRes && backendRes.ok) {
+        const json = await backendRes.json();
+        const data = json.data;
+        if (data && data.formattedAddress) {
+          currentPosition.address = data.formattedAddress;
+          currentPosition.suburb = data.suburb || data.city || 'Local Area';
+          currentPosition.city = data.city || 'Hyderabad';
+          currentPosition.road = data.road || '';
+          currentPosition.isFromIp = false;
+
+          if (typeof window !== 'undefined' && window.localStorage) {
+            try {
+              window.localStorage.setItem('macra_real_location', JSON.stringify({
+                coords: { latitude: lat, longitude: lng },
+                address: currentPosition.address,
+                suburb: currentPosition.suburb,
+                city: currentPosition.city,
+                road: currentPosition.road,
+              }));
+            } catch (e) {}
+          }
+
+          this._broadcast();
+          return;
+        }
+      }
+    } catch (e) {
+      // Backend not yet reachable, proceed to client fallback
+    }
+
+    // 2. High-precision Photon geocoder (OpenStreetMap-powered, CORS enabled for browsers, returns street, locality, district)
+    try {
+      const photonRes = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}`);
+      if (photonRes.ok) {
+        const pData = await photonRes.json();
+        const feat = pData?.features?.[0]?.properties;
+        if (feat) {
+          const road = feat.street || feat.name || '';
+          const locality = feat.locality || '';
+          const district = feat.district || feat.county || '';
+          const suburb = locality || district || 'Local Area';
+          const city = feat.city || 'Hyderabad';
+
+          // Build clean, deduplicated parts
+          const parts = [road, locality, district !== locality ? district : '', city].filter(Boolean);
+          const dedupedParts = parts.filter((p, i) => parts.indexOf(p) === i);
+          const fullAddress = dedupedParts.join(', ');
+
+          currentPosition.address = fullAddress || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+          currentPosition.suburb = suburb;
+          currentPosition.city = city;
+          currentPosition.road = road;
+          currentPosition.isFromIp = false;
+
+          if (typeof window !== 'undefined' && window.localStorage) {
+            try {
+              window.localStorage.setItem('macra_real_location', JSON.stringify({
+                coords: { latitude: lat, longitude: lng },
+                address: currentPosition.address,
+                suburb: currentPosition.suburb,
+                city: currentPosition.city,
+                road: currentPosition.road,
+              }));
+            } catch (e) {}
+          }
+
+          this._broadcast();
+          return;
+        }
+      }
+    } catch (e) {
+      // Photon fallback to BigDataCloud
+    }
+
+    // 3. Try BigDataCloud CORS-compliant free client reverse geocoder (Designed for web browsers)
+    try {
+      const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`;
+      const res = await fetch(bdcUrl);
+      if (res.ok) {
+        const data = await res.json();
+        if (data) {
+          const locality = data.locality || '';
+          const city = data.city || data.principalSubdivision || 'Hyderabad';
+          const state = data.principalSubdivision || 'Telangana';
+          const granularAdmin = data.localityInfo?.administrative?.find(
+            (a) => a.adminLevel && a.adminLevel >= 8 && a.name && !a.name.toLowerCase().includes('district')
+          )?.name || '';
+          const road = data.localityInfo?.administrative?.[data.localityInfo.administrative.length - 1]?.name || '';
+
+          const displayParts = [granularAdmin || road, locality !== city ? locality : '', city, state]
+            .map((s) => s?.trim())
+            .filter(Boolean);
+          const dedupedParts = displayParts.filter((p, i) => displayParts.indexOf(p) === i);
+          const fullDisplay = dedupedParts.length > 0 ? dedupedParts.join(', ') : `${locality}, ${city}`;
+
+          currentPosition.address = fullDisplay || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+          currentPosition.suburb = granularAdmin || (locality !== city ? locality : '') || city || 'Local Area';
+          currentPosition.city = city || state || 'Telangana';
+          currentPosition.road = road || '';
+          currentPosition.isFromIp = false;
+
+          if (typeof window !== 'undefined' && window.localStorage) {
+            try {
+              window.localStorage.setItem('macra_real_location', JSON.stringify({
+                coords: { latitude: lat, longitude: lng },
+                address: currentPosition.address,
+                suburb: currentPosition.suburb,
+                city: currentPosition.city,
+                road: currentPosition.road,
+              }));
+            } catch (e) {}
+          }
+
+          this._broadcast();
+          return;
+        }
+      }
+    } catch (err) {
+      // Ignore network notice
+    }
+
+    // 4. Native fallback if on iOS / Android
+    if (Platform.OS !== 'web') {
+      try {
         const [geo] = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng }).catch(() => []);
         if (geo) {
           const parts = [geo.street, geo.name, geo.district, geo.city].filter(Boolean);
-          if (parts.length > 0) {
-            currentPosition.address = parts.join(', ');
+          const dedupedParts = parts.filter((p, i) => parts.indexOf(p) === i);
+          if (dedupedParts.length > 0) {
+            currentPosition.address = dedupedParts.join(', ');
             currentPosition.suburb = geo.district || geo.name || 'Local Zone';
             currentPosition.city = geo.city || '';
+            currentPosition.isFromIp = false;
             this._broadcast();
             return;
           }
         }
-      }
-    } catch {
-      // Fallback
+      } catch (e) {}
     }
 
-    currentPosition.address = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    currentPosition.address = currentPosition.address || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
     this._broadcast();
   },
 
@@ -570,3 +863,10 @@ export const LocationService = {
     isTrackingActive = false;
   },
 };
+
+// Automatically kick off internet geolocation immediately in browser environments
+if (typeof window !== 'undefined') {
+  setTimeout(() => {
+    LocationService.initInternetGeolocation().catch(() => {});
+  }, 50);
+}

@@ -42,7 +42,7 @@ export default function DashboardScreen() {
   const [statusToast, setStatusToast] = useState('');
   const [showLocationModal, setShowLocationModal] = useState(false);
 
-  const { coords, accuracy, isLive, network, address, suburb, city, getDistanceTo, getEtaTo } =
+  const { coords, accuracy, isLive, network, address, suburb, city, displayAddress, getDistanceTo, getEtaTo } =
     useRealtimeLocation();
   const currentRider = rider || mockRider;
 
@@ -65,22 +65,20 @@ export default function DashboardScreen() {
     setLoading(false);
   };
 
-  // Active kitchen: Begumpet Metro Station
   const kitchenToUse = useMemo(() => {
     return (
       activeAssignment?.kitchen || {
         id: 'k-green-table',
-        name: 'Green Table Kitchen',
-        location: 'Near Begumpet Metro Station',
-        address: 'Near Begumpet Metro Station (Exit Gate 2, Beside Main Road), Begumpet, Hyderabad 500016',
+        name: 'Macra Cloud Kitchen',
+        location: suburb ? `${suburb} Hub` : 'Local Hub',
+        address: address || `${suburb || 'Local Zone'}, ${city || 'India'}`,
         phone: '040 4123 8920',
-        coordinates: {
-          latitude: 17.4378,
-          longitude: 78.4586,
-        },
+        coordinates: coords
+          ? { latitude: coords.latitude + 0.005, longitude: coords.longitude + 0.005 }
+          : { latitude: 17.3850, longitude: 78.4867 },
       }
     );
-  }, [activeAssignment]);
+  }, [activeAssignment, coords, suburb, address, city]);
 
   const dynamicKitchenDistance =
     kitchenToUse?.coordinates && coords
@@ -144,8 +142,7 @@ export default function DashboardScreen() {
       header={
         <Header
           stage="04 / 12 · RIDER JOURNEY"
-          title="Your shift"
-          subtitle="Everything you need for a smooth shift, in one place."
+          title="Active Duty"
           rightAction={
             <View style={styles.headerRightActions}>
               <Pressable
@@ -306,8 +303,10 @@ export default function DashboardScreen() {
         </View>
 
         <MiniMapView
-          destination="Green Table Kitchen · Begumpet Metro"
-          district="BEGUMPET"
+          destination={activeAssignment?.kitchen?.name || 'Macra Cloud Kitchen'}
+          destinationAddress={kitchenToUse?.address || kitchenToUse?.location}
+          currentLocationName={displayAddress || (suburb && city && suburb.toLowerCase() !== city.toLowerCase() ? `${suburb}, ${city}` : suburb || address || 'Current Location')}
+          district={suburb ? suburb.toUpperCase() : 'LOCAL ZONE'}
           targetCoords={kitchenToUse?.coordinates}
           style={styles.miniMapCard}
         />
@@ -316,7 +315,7 @@ export default function DashboardScreen() {
         <View style={[styles.sectionHeaderRow, { marginTop: Spacing.lg }]}>
           <Text style={[styles.sectionTitle, Typography.h3]}>Active kitchen</Text>
           <Text style={styles.sectionSubtitle}>
-            Near Begumpet Metro Station · 2 orders
+            {kitchenToUse?.location ? `${kitchenToUse.location} · 2 orders` : `${suburb || 'Local Zone'} · 2 orders`}
           </Text>
         </View>
 
@@ -347,13 +346,11 @@ export default function DashboardScreen() {
                 pressed && styles.kitchenLocationPressed,
               ]}
               accessibilityLabel={`Open location of ${kitchenToUse.name} on Google Maps`}>
-              <Icon name="map-pin" size={15} color={Palette.primary} />
-              <Text style={[styles.kitchenLocation, Typography.caption]}>
-                {kitchenToUse.location}
+              <Icon name="map-pin" size={14} color={Palette.primary} />
+              <Text style={styles.kitchenLocation}>
+                {kitchenToUse.location || 'Near Begumpet Metro Station'}
               </Text>
-              <View style={styles.arrowButton}>
-                <Text style={styles.arrowIcon}>↗</Text>
-              </View>
+              <Text style={styles.arrowIcon}>↗</Text>
             </Pressable>
 
             <View style={styles.metaBadgeRow}>
@@ -642,50 +639,51 @@ const styles = StyleSheet.create({
   kitchenLocationPressable: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginTop: 4,
+    gap: 6,
+    marginTop: 6,
+    marginBottom: 4,
     alignSelf: 'flex-start',
-    paddingVertical: 2,
-    paddingHorizontal: 4,
-    borderRadius: Radius.xs,
+    backgroundColor: '#FCE7F3', // Soft pink background matching Option 3 (Soft Background Link)
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 43, 133, 0.15)',
   },
   kitchenLocationPressed: {
-    opacity: 0.7,
-    backgroundColor: Palette.pastelPetal,
+    opacity: 0.85,
+    backgroundColor: '#FBCFE8',
   },
   kitchenLocation: {
-    color: Palette.ink,
-    fontWeight: '500',
-    textDecorationLine: 'underline',
-  },
-  arrowButton: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: Palette.pastelPetal,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 6,
+    color: '#0F172A',
+    fontWeight: '600',
+    fontSize: 13,
+    letterSpacing: -0.1,
   },
   arrowIcon: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
     color: Palette.primary,
-    lineHeight: 14,
+    marginLeft: 2,
+    lineHeight: 15,
   },
   metaBadgeRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
     marginTop: 10,
+    flexWrap: 'wrap',
   },
   metaBadge: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
-    color: Palette.ink,
-    backgroundColor: '#F3F6F4',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    color: '#334155',
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
     borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   ordersListContainer: {
     backgroundColor: '#FAFCFA',

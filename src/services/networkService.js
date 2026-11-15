@@ -73,8 +73,8 @@ function notifyListeners() {
   });
 }
 
-// Set up listeners
-if (Platform.OS === 'web' && typeof window !== 'undefined') {
+// Set up listeners (Web only)
+if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('online', () => {
     checkNetwork();
   });

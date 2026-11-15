@@ -1,6 +1,7 @@
 import { Redirect, Slot, usePathname, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useEffect } from 'react';
+import { Platform } from 'react-native';
 
 import AppTabs from '@/components/app-tabs';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
@@ -30,6 +31,21 @@ function RootNavigator() {
     // Initialize real-time location and background notification services
     LocationService.startTracking().catch(() => {});
     NotificationService.init().catch(() => {});
+
+    // Gracefully handle browser Back-Forward Cache (bfcache) restorations (Web only)
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      const handlePageShow = (e) => {
+        if (e.persisted) {
+          LocationService.startTracking().catch(() => {});
+        }
+      };
+      window.addEventListener('pageshow', handlePageShow);
+      return () => {
+        if (typeof window.removeEventListener === 'function') {
+          window.removeEventListener('pageshow', handlePageShow);
+        }
+      };
+    }
   }, []);
 
   // When not authenticated, always direct to the first landing page:

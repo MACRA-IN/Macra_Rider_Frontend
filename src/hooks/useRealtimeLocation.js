@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   calculateDistanceKm,
   calculateEtaMinutes,
+  formatLocationName,
   LocationService,
 } from '@/services/locationService';
 import { NetworkService } from '@/services/networkService';
@@ -52,12 +53,17 @@ export function useRealtimeLocation() {
     return calculateEtaMinutes(dist, speedKmh);
   };
 
+  const displayAddress = formatLocationName(location);
+
   return {
     location,
     coords: location?.coords || null,
     address: location?.address || '',
+    displayAddress,
     suburb: location?.suburb || '',
     city: location?.city || '',
+    road: location?.road || '',
+    district: location?.suburb || location?.city || '',
     isLive: Boolean(location?.isLive && location?.coords),
     isBackground: Boolean(location?.isBackground),
     accuracy: location?.coords?.accuracy || null,

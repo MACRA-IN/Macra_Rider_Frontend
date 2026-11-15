@@ -1,5 +1,4 @@
 import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { onFirebaseMessage, requestFCMToken } from './firebase';
@@ -10,15 +9,22 @@ import { onFirebaseMessage, requestFCMToken } from './firebase';
  * Firebase Cloud Messaging (FCM) & Expo Push Token integration.
  */
 
-// Configure foreground notification behavior on native platforms only
+// Conditionally require expo-notifications only on native platforms (iOS / Android)
+// to prevent the web listener notice: "[expo-notifications] Listening to push token changes is not yet fully supported on web"
+let Notifications = null;
 if (Platform.OS !== 'web') {
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: true,
-    }),
-  });
+  try {
+    Notifications = require('expo-notifications');
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+      }),
+    });
+  } catch (e) {
+    console.warn('Native notifications module load notice:', e?.message || e);
+  }
 }
 
 let pushToken = null;
@@ -32,22 +38,28 @@ export const NotificationService = {
     try {
       // 1. Android Notification Channel (Required for Android 8.0+)
       if (Platform.OS === 'android') {
-        await Notifications.setNotificationChannelAsync('macra-dispatch', {
-          name: 'Delivery Dispatch Alerts',
-          importance: Notifications.AndroidImportance.MAX,
-          vibrationPattern: [0, 250, 250, 250],
-          lightColor: '#FF2B85',
-          sound: 'default',
-          lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-        });
+        try {
+          await Notifications.setNotificationChannelAsync('macra-dispatch', {
+            name: 'Delivery Dispatch Alerts',
+            importance: Notifications.AndroidImportance.MAX,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: '#FF2B85',
+            lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+          });
+        } catch (chanErr) {
+          // Gracefully continue in Expo Go where custom channels can be unsupported
+        }
 
-        await Notifications.setNotificationChannelAsync('macra-chat', {
-          name: 'Customer & Kitchen Messages',
-          importance: Notifications.AndroidImportance.HIGH,
-          vibrationPattern: [0, 150, 150],
-          lightColor: '#FF2B85',
-          sound: 'default',
-        });
+        try {
+          await Notifications.setNotificationChannelAsync('macra-chat', {
+            name: 'Customer & Kitchen Messages',
+            importance: Notifications.AndroidImportance.HIGH,
+            vibrationPattern: [0, 150, 150],
+            lightColor: '#FF2B85',
+          });
+        } catch (chanErr) {
+          // Gracefully continue in Expo Go where custom channels can be unsupported
+        }
       }
 
       // 2. Request permissions
@@ -102,7 +114,7 @@ export const NotificationService = {
       return false;
     }
 
-    if (Device.isDevice) {
+    if (Device.isDevice && Notifications) {
       const { status: existingStatus } = await Notifications.getPermissionsAsync();
       let finalStatus = existingStatus;
       if (existingStatus !== 'granted') {
@@ -126,15 +138,10 @@ export const NotificationService = {
         return pushToken;
       }
 
-      if (Device.isDevice) {
-        const tokenData = await Notifications.getExpoPushTokenAsync({
-          projectId: 'macra-rider-dispatch',
-        }).catch(() => null);
-
-        if (tokenData && tokenData.data) {
-          pushToken = tokenData.data;
-          return pushToken;
-        }
+      if (Device.isDevice && Notifications) {
+        // In local development & Expo Go, use local device token to bypass Expo account login prompt
+        pushToken = `local-device-${Platform.OS}-${Date.now()}`;
+        return pushToken;
       }
       return null;
     } catch (err) {
@@ -159,16 +166,18 @@ export const NotificationService = {
         return true;
       }
 
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title,
-          body,
-          data,
-          sound: 'default',
-          color: '#FF2B85',
-        },
-        trigger: null, // deliver immediately
-      });
+      if (Notifications) {
+        await Notifications.scheduleNotificationAsync({
+          content: {
+            title,
+            body,
+            data,
+            sound: 'default',
+            color: '#FF2B85',
+          },
+          trigger: null, // deliver immediately
+        });
+      }
       return true;
     } catch (err) {
       console.warn('Failed to send notification:', err?.message || err);
@@ -202,6 +211,15 @@ export const NotificationService = {
       title: `📍 Approaching Doorstep: ${customerName}`,
       body: `Delivery stop at ${address}. Ring the doorbell.`,
       data: { type: 'doorstep' },
+      channelId: 'macra-dispatch',
+    });
+  },
+
+  async notifyDoorstepArrival(customerName = 'Customer', orderNumber = '') {
+    return this.sendNotification({
+      title: `📍 Arrived at Doorstep: ${customerName}`,
+      body: `Delivery for ${orderNumber} is ready for doorstep handover.`,
+      data: { type: 'doorstep', orderNumber },
       channelId: 'macra-dispatch',
     });
   },

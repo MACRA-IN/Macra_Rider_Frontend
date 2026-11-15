@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Linking,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -12,11 +13,22 @@ import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
 import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
 
+// Default Begumpet, Hyderabad coordinates
+const DEFAULT_BEGUMPET_COORDS = {
+  latitude: 17.4378,
+  longitude: 78.4586,
+};
+
 export function MapView({
   destination = 'Green Table Kitchen',
+  destinationAddress = '',
+  currentLocationName = '',
+  currentLocationCoords = null,
+  originName = '',
+  originCoords = null,
   district = 'BEGUMPET',
-  etaMinutes: defaultEta = 6,
-  distanceKm: defaultDistance = 1.4,
+  etaMinutes: defaultEta = 4,
+  distanceKm: defaultDistance = 1.2,
   targetCoords,
   height = 240,
   isMini = false,
@@ -25,49 +37,103 @@ export function MapView({
   calloutSubtitle = 'Place the pin to your exact location',
   showCallout = true,
   showRecenterFab = true,
+  showMaximizeFab = true,
+  isMaximized: controlledIsMaximized,
+  onCloseMaximize,
+  onToggleMaximize,
   showBottomLocationSheet = false,
   locationSheetTitle = 'Srinivasa Nagar',
   locationSheetSubtitle = 'Ameerpet, Srinivasa Nagar, Hyderabad',
   onConfirmLocation,
-  mapMode = 'polygon', // 'polygon' | 'satellite' | 'hybrid'
+  mapMode = 'google', // Pure Google Maps navigation
+  mapType = 'roadmap', // 'roadmap' | 'satellite'
   style,
 }) {
   const {
     coords,
     accuracy,
     isLive,
-    isBackground,
     getDistanceTo,
     getEtaTo,
-    network,
     suburb,
     city,
+    road,
     address,
+    displayAddress,
     syncTelemetry,
   } = useRealtimeLocation();
 
-  const [activeMode, setActiveMode] = useState(mapMode);
   const [recenterPulse, setRecenterPulse] = useState(false);
+  const [currentMapType, setCurrentMapType] = useState(mapType);
+  const [internalIsMaximized, setInternalIsMaximized] = useState(false);
+  const isMaximized = controlledIsMaximized !== undefined ? controlledIsMaximized : internalIsMaximized;
+  const iframeModalRef = useRef(null);
 
-  // Dynamic distance computation if targetCoords is passed
-  const liveDistance = targetCoords && coords
+  const handleToggleMaximize = () => {
+    if (onToggleMaximize) {
+      onToggleMaximize();
+    } else {
+      setInternalIsMaximized((prev) => !prev);
+    }
+  };
+
+  const handleCloseModal = () => {
+    if (onCloseMaximize) {
+      onCloseMaximize();
+    } else {
+      setInternalIsMaximized(false);
+    }
+  };
+
+  // Lock document body scroll on web when full screen modal is open so only the map can be panned
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      if (isMaximized) {
+        const prevOverflow = document.body.style.overflow;
+        const prevTouchAction = document.body.style.touchAction;
+        document.body.style.overflow = 'hidden';
+        document.body.style.touchAction = 'none';
+        return () => {
+          document.body.style.overflow = prevOverflow;
+          document.body.style.touchAction = prevTouchAction;
+        };
+      }
+    }
+  }, [isMaximized]);
+
+  // Exact Current Location calculation
+  const resolvedCurrentLocationCoords =
+    currentLocationCoords || originCoords || coords || DEFAULT_BEGUMPET_COORDS;
+  const resolvedCurrentLocationName =
+    (currentLocationName && currentLocationName !== 'Hyderabad, Hyderabad' ? currentLocationName : '') ||
+    (originName && originName !== 'Hyderabad, Hyderabad' ? originName : '') ||
+    displayAddress ||
+    address ||
+    (suburb && city && suburb.toLowerCase() !== city.toLowerCase() ? `${suburb}, ${city}` : suburb || city) ||
+    (coords ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}` : 'Current Location');
+
+  // Dynamic distance computation from Current Location to Destination
+  const liveDistance = targetCoords && resolvedCurrentLocationCoords
     ? getDistanceTo(targetCoords.latitude, targetCoords.longitude)
     : defaultDistance;
 
-  const liveEta = targetCoords && coords
+  const liveEta = targetCoords && resolvedCurrentLocationCoords
     ? getEtaTo(targetCoords.latitude, targetCoords.longitude)
     : defaultEta;
 
-  // External Google Maps directions URL (turn-by-turn two-wheeler dispatch route)
+  // External Google Maps directions URL (turn-by-turn two-wheeler dispatch route from Current Location to Destination)
   const googleMapsNavUrl = useMemo(() => {
-    if (coords && targetCoords) {
-      return `https://www.google.com/maps/dir/?api=1&origin=${coords.latitude},${coords.longitude}&destination=${targetCoords.latitude},${targetCoords.longitude}&travelmode=two-wheeler`;
-    }
+    const originLat = resolvedCurrentLocationCoords?.latitude || 17.3843;
+    const originLng = resolvedCurrentLocationCoords?.longitude || 78.4583;
+
     if (targetCoords) {
-      return `https://www.google.com/maps/search/?api=1&query=${targetCoords.latitude},${targetCoords.longitude}`;
+      return `https://www.google.com/maps/dir/?api=1&origin=${originLat},${originLng}&destination=${targetCoords.latitude},${targetCoords.longitude}&travelmode=two-wheeler`;
     }
-    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(destination)}`;
-  }, [coords, targetCoords, destination]);
+    if (resolvedCurrentLocationCoords) {
+      return `https://www.google.com/maps/search/?api=1&query=${originLat},${originLng}`;
+    }
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${destination}, India`)}`;
+  }, [resolvedCurrentLocationCoords, targetCoords, destination]);
 
   const handleOpenGoogleMaps = () => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -80,236 +146,403 @@ export function MapView({
   const handleRecenter = () => {
     setRecenterPulse(true);
     setTimeout(() => setRecenterPulse(false), 1200);
+    try {
+      iframeModalRef.current?.contentWindow?.postMessage({ type: 'RECENTER' }, '*');
+    } catch (e) {}
   };
 
-  // Google Maps embed URL for interactive web maps with clean cropping to remove @2026 / Terms watermark
-  const googleMapsEmbedUrl = useMemo(() => {
-    if (!coords) return null;
-    if (targetCoords) {
-      return `https://maps.google.com/maps?saddr=${coords.latitude},${coords.longitude}&daddr=${targetCoords.latitude},${targetCoords.longitude}&hl=en&z=17&output=embed`;
-    }
-    return `https://maps.google.com/maps?q=${coords.latitude},${coords.longitude}&hl=en&z=17&output=embed`;
-  }, [coords, targetCoords]);
+  const handleToggleMapType = () => {
+    const next = currentMapType === 'satellite' ? 'roadmap' : 'satellite';
+    setCurrentMapType(next);
+    try {
+      iframeModalRef.current?.contentWindow?.postMessage({ type: 'SWITCH_LAYER', mapType: next }, '*');
+    } catch (e) {}
+  };
 
-  const displayDistrict = (suburb || district || 'BEGUMPET').toUpperCase();
-  const resolvedSheetTitle = suburb ? (suburb === 'Begumpet' ? 'Srinivasa Nagar' : suburb) : locationSheetTitle;
+  // Real-time position synchronization with interactive map iframe
+  useEffect(() => {
+    if (resolvedCurrentLocationCoords?.latitude && resolvedCurrentLocationCoords?.longitude) {
+      try {
+        iframeModalRef.current?.contentWindow?.postMessage(
+          {
+            type: 'UPDATE_COORDS',
+            latitude: resolvedCurrentLocationCoords.latitude,
+            longitude: resolvedCurrentLocationCoords.longitude,
+          },
+          '*'
+        );
+      } catch (e) {}
+    }
+  }, [resolvedCurrentLocationCoords?.latitude, resolvedCurrentLocationCoords?.longitude]);
+
+  // Google Maps embed URL: Explicitly connects Current Location (saddr) to Destination (daddr)
+  const googleMapsEmbedUrl = useMemo(() => {
+    const originLat = resolvedCurrentLocationCoords?.latitude || 17.3843;
+    const originLng = resolvedCurrentLocationCoords?.longitude || 78.4583;
+    const mapTypeParam = currentMapType === 'satellite' ? '&t=k' : '';
+
+    if (targetCoords) {
+      return `https://maps.google.com/maps?saddr=${originLat},${originLng}&daddr=${targetCoords.latitude},${targetCoords.longitude}&hl=en&z=15${mapTypeParam}&output=embed`;
+    }
+    return `https://maps.google.com/maps?q=${originLat},${originLng}&hl=en&z=16${mapTypeParam}&output=embed`;
+  }, [resolvedCurrentLocationCoords, targetCoords, currentMapType]);
+
+  // High-performance 60fps pan/drag/zoom Leaflet interactive navigation map HTML
+  const interactiveMapHtml = useMemo(() => {
+    const originLat = resolvedCurrentLocationCoords?.latitude || 17.4378;
+    const originLng = resolvedCurrentLocationCoords?.longitude || 78.4482;
+    const destLat = targetCoords?.latitude || 17.4428;
+    const destLng = targetCoords?.longitude || 78.4586;
+    const destName = (destination || 'Green Table Kitchen').replace(/"/g, '\\"');
+    const isSatellite = currentMapType === 'satellite';
+
+    return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      position: fixed;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      touch-action: none;
+    }
+    #map {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background: #0F172A;
+      overflow: hidden;
+      touch-action: pan-x pan-y pinch-zoom;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .rider-pulse-marker {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pulse-ring {
+      position: absolute;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(16, 185, 129, 0.4);
+      animation: pulse 1.8s infinite ease-out;
+    }
+    .marker-dot {
+      width: 18px;
+      height: 18px;
+      background: #10B981;
+      border: 3px solid #FFFFFF;
+      border-radius: 50%;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+      z-index: 2;
+    }
+    @keyframes pulse {
+      0% { transform: scale(0.6); opacity: 0.95; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+    .custom-rider-icon, .custom-dest-pin-icon {
+      background: transparent !important;
+      border: none !important;
+    }
+    .dest-pin-marker {
+      position: relative;
+      width: 28px;
+      height: 40px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(0 2px 5px rgba(0,0,0,0.35));
+    }
+    .leaflet-control-zoom {
+      border: none !important;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.2) !important;
+      margin-right: 14px !important;
+      margin-bottom: 220px !important;
+    }
+    .leaflet-control-zoom a {
+      background: rgba(255, 255, 255, 0.96) !important;
+      color: #0F172A !important;
+      font-weight: 900 !important;
+      font-size: 16px !important;
+      border-radius: 8px !important;
+      margin-bottom: 4px !important;
+      border: 1px solid #CBD5E1 !important;
+      width: 36px !important;
+      height: 36px !important;
+      line-height: 34px !important;
+      text-align: center !important;
+    }
+    .leaflet-control-attribution {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    const originLat = ${originLat};
+    const originLng = ${originLng};
+    const destLat = ${destLat};
+    const destLng = ${destLng};
+    const destName = "${destName}";
+    const isSatellite = ${isSatellite};
+
+    // Official Google Maps Roadmap Tiles (Direct from Google Maps mt0-mt3 tile servers)
+    const googleRoadmapLayer = L.tileLayer('https://{s}.google.com/vt/lyrs=m&hl=en&x={x}&y={y}&z={z}', {
+      maxZoom: 20,
+      subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+    });
+
+    // Official Google Maps Hybrid Satellite Tiles (High-resolution Google satellite + road & landmark names)
+    const googleSatelliteLayer = L.tileLayer('https://{s}.google.com/vt/lyrs=y&hl=en&x={x}&y={y}&z={z}', {
+      maxZoom: 20,
+      subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+    });
+
+    const map = L.map('map', {
+      center: [originLat, originLng],
+      zoom: 15,
+      zoomControl: true,
+      layers: [isSatellite ? googleSatelliteLayer : googleRoadmapLayer],
+      dragging: true,
+      touchZoom: true,
+      doubleClickZoom: true,
+      scrollWheelZoom: true,
+      tap: true,
+    });
+
+    map.zoomControl.setPosition('bottomright');
+
+    const riderIcon = L.divIcon({
+      className: 'custom-rider-icon',
+      html: '<div class="rider-pulse-marker"><div class="pulse-ring"></div><div class="marker-dot"></div></div>',
+      iconSize: [28, 28],
+      iconAnchor: [14, 14]
+    });
+    const riderMarker = L.marker([originLat, originLng], { icon: riderIcon, zIndexOffset: 1000 }).addTo(map);
+
+    const destPinSvg = '<div class="dest-pin-marker">' +
+      '<svg width="28" height="40" viewBox="0 0 28 40" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+      '<ellipse cx="14" cy="38" rx="6" ry="2" fill="rgba(0,0,0,0.28)"/>' +
+      '<path d="M14 0C6.268 0 0 6.268 0 14C0 24.5 14 38 14 38C14 38 28 24.5 28 14C28 6.268 21.732 0 14 0Z" fill="#EA4335"/>' +
+      '<circle cx="14" cy="14" r="5" fill="#FFFFFF"/>' +
+      '<circle cx="14" cy="14" r="2.5" fill="#B31412"/>' +
+      '</svg>' +
+      '</div>';
+
+    const kitchenIcon = L.divIcon({
+      className: 'custom-dest-pin-icon',
+      html: destPinSvg,
+      iconSize: [28, 40],
+      iconAnchor: [14, 38],
+      tooltipAnchor: [0, -36]
+    });
+    const kitchenMarker = L.marker([destLat, destLng], { icon: kitchenIcon, zIndexOffset: 900 }).addTo(map);
+    kitchenMarker.bindTooltip(destName, { permanent: false, direction: 'top', offset: [0, -36] });
+
+    const initialBounds = L.latLngBounds([[originLat, originLng], [destLat, destLng]]);
+    map.fitBounds(initialBounds, { padding: [80, 80], maxZoom: 16 });
+
+    let routeLine = null;
+
+    const osrmUrl = 'https://router.project-osrm.org/route/v1/driving/' + originLng + ',' + originLat + ';' + destLng + ',' + destLat + '?overview=full&geometries=geojson';
+    fetch(osrmUrl)
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.routes && data.routes.length > 0) {
+          const coords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+          routeLine = L.polyline(coords, {
+            color: '#FF2B85',
+            weight: 6,
+            opacity: 0.95,
+            lineJoin: 'round',
+            lineCap: 'round',
+          }).addTo(map);
+        } else {
+          fallbackLine();
+        }
+      })
+      .catch(() => fallbackLine());
+
+    function fallbackLine() {
+      routeLine = L.polyline([[originLat, originLng], [destLat, destLng]], {
+        color: '#FF2B85',
+        weight: 5,
+        opacity: 0.85,
+        dashArray: '6, 8'
+      }).addTo(map);
+    }
+
+    window.updateRiderPosition = function(newLat, newLng) {
+      if (!newLat || !newLng) return;
+      riderMarker.setLatLng([newLat, newLng]);
+    };
+
+    window.recenterMap = function() {
+      const pos = riderMarker.getLatLng();
+      map.flyTo(pos, 16, { animate: true, duration: 0.8 });
+    };
+
+    window.switchLayer = function(type) {
+      if (type === 'satellite') {
+        if (map.hasLayer(googleRoadmapLayer)) map.removeLayer(googleRoadmapLayer);
+        if (!map.hasLayer(googleSatelliteLayer)) map.addLayer(googleSatelliteLayer);
+      } else {
+        if (map.hasLayer(googleSatelliteLayer)) map.removeLayer(googleSatelliteLayer);
+        if (!map.hasLayer(googleRoadmapLayer)) map.addLayer(googleRoadmapLayer);
+      }
+    };
+
+    window.addEventListener('message', function(event) {
+      if (!event.data) return;
+      if (event.data.type === 'UPDATE_COORDS') {
+        window.updateRiderPosition(event.data.latitude, event.data.longitude);
+      } else if (event.data.type === 'RECENTER') {
+        window.recenterMap();
+      } else if (event.data.type === 'SWITCH_LAYER') {
+        window.switchLayer(event.data.mapType);
+      }
+    });
+  </script>
+</body>
+</html>`;
+  }, [
+    resolvedCurrentLocationCoords?.latitude,
+    resolvedCurrentLocationCoords?.longitude,
+    targetCoords?.latitude,
+    targetCoords?.longitude,
+    destination,
+    currentMapType,
+  ]);
+
+  const displayDistrict = (suburb || district || city || 'LIVE GPS').toUpperCase();
+  const resolvedSheetTitle = suburb || locationSheetTitle;
   const resolvedSheetSubtitle = address || locationSheetSubtitle;
 
   return (
     <View style={[styles.mapContainer, { height }, isMini && styles.miniMapContainer, style]}>
-      {/* MAP RENDERER */}
-      {activeMode === 'google' && Platform.OS === 'web' && googleMapsEmbedUrl ? (
-        /* Google Maps Web Embed with Bottom 38px Masked Out (Removes ©2026 Google / Terms bar) */
+      {/* ── GOOGLE MAPS LIVE INTERACTIVE EMBED ──────────────────────────────── */}
+      {Platform.OS === 'web' ? (
         <View style={styles.webMapFrame}>
           <iframe
-            src={googleMapsEmbedUrl}
+            srcDoc={interactiveMapHtml}
             style={{
               position: 'absolute',
               top: 0,
               left: 0,
               width: '100%',
-              height: 'calc(100% + 40px)', // Clip out bottom 40px to completely hide Google ©2026 watermark
+              height: '100%',
               border: 0,
-              pointerEvents: isMini ? 'none' : 'auto',
+              pointerEvents: 'auto',
+              touchAction: 'pan-x pan-y pinch-zoom',
             }}
-            title="Google Maps Real-Time Navigation"
-            loading="lazy"
-            allowFullScreen={false}
-            referrerPolicy="no-referrer-when-downgrade"
+            title="Google Maps Navigation"
           />
         </View>
       ) : (
-        /* Accurate 3D Building Polygons & Vector Street Layer (Directly matching Figma / Uploaded Image) */
-        <View style={styles.polygonMapCanvas}>
-          {/* Main Road Corridor (Balkampet Rd) */}
-          <View style={styles.balkampetRoad}>
-            <Text style={styles.roadLabelVertical}>Balkampet Rd · బల్కంపేట్ రోడ్డు</Text>
-          </View>
-
-          {/* Secondary Cross Street */}
-          <View style={styles.crossStreetHorizontal}>
-            <Text style={styles.roadLabelHorizontal}>Shyam Nagar Lane</Text>
-          </View>
-
-          <View style={styles.crossStreetTop}>
-            <Text style={styles.roadLabelHorizontal}>Ameerpet Main Rd</Text>
-          </View>
-
-          {/* 3D Extruded Building Polygons with Realistic Depth & Shading */}
-          {/* Top Left: Frosting Hub CAKE FACTORY */}
-          <View style={[styles.buildingPolygon, styles.bldgFrosting]}>
-            <View style={styles.poiRow}>
-              <View style={[styles.poiBadge, { backgroundColor: '#F97316' }]}>
-                <Text style={styles.poiIcon}>🍰</Text>
-              </View>
-              <View style={styles.poiTextCol}>
-                <Text style={styles.poiTitle}>Frosting Hub CAKE FACTORY</Text>
-                <Text style={styles.poiSubtitle}>Ameerpet · Bakery</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Middle Left: Hi5 Laundromat */}
-          <View style={[styles.buildingPolygon, styles.bldgHi5]}>
-            <View style={styles.poiRow}>
-              <View style={[styles.poiBadge, { backgroundColor: '#0284C7' }]}>
-                <Text style={styles.poiIcon}>🧺</Text>
-              </View>
-              <View style={styles.poiTextCol}>
-                <Text style={styles.poiTitle}>Hi5 Laundromat Ameerpet</Text>
-                <Text style={styles.poiSubtitle}>Washer & dryer store</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Lower Left: Taaza Kitchen */}
-          <View style={[styles.buildingPolygon, styles.bldgTaaza]}>
-            <View style={styles.poiRow}>
-              <View style={[styles.poiBadge, { backgroundColor: '#E11D48' }]}>
-                <Text style={styles.poiIcon}>🍛</Text>
-              </View>
-              <View style={styles.poiTextCol}>
-                <Text style={styles.poiTitle}>Taaza Kitchen</Text>
-                <Text style={styles.poiTelugu}>తాజా కిచెన్</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Center: SDF GARMENTS (Direct delivery / pickup landmark from screenshot) */}
-          <View style={[styles.buildingPolygon, styles.bldgSdf]}>
-            <View style={styles.poiRow}>
-              <View style={[styles.poiBadge, { backgroundColor: '#2563EB' }]}>
-                <Text style={styles.poiIcon}>👕</Text>
-              </View>
-              <View style={styles.poiTextCol}>
-                <Text style={styles.poiTitle}>SDF GARMENTS</Text>
-                <Text style={styles.poiSubtitle}>Men's clothing store</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Right Top: Singh's Roti & Paratha */}
-          <View style={[styles.buildingPolygon, styles.bldgSinghs]}>
-            <View style={styles.poiRow}>
-              <View style={[styles.poiBadge, { backgroundColor: '#64748B' }]}>
-                <Text style={styles.poiIcon}>🥖</Text>
-              </View>
-              <View style={styles.poiTextCol}>
-                <Text style={styles.poiTitle}>Singh's Roti & Paratha</Text>
-                <Text style={styles.poiTelugu}>సింగ్స్ ఫాస్ట్ ఫుడ్</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Right Middle: Optician / Commercial Block */}
-          <View style={[styles.buildingPolygon, styles.bldgOptician]}>
-            <View style={styles.poiRow}>
-              <View style={[styles.poiBadge, { backgroundColor: '#0EA5E9' }]}>
-                <Text style={styles.poiIcon}>👓</Text>
-              </View>
-              <View style={styles.poiTextCol}>
-                <Text style={styles.poiTitle}>Myspec Opticals</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Bottom Corridor: Siddhi Cabs */}
-          <View style={[styles.buildingPolygon, styles.bldgSiddhi]}>
-            <View style={styles.poiRow}>
-              <View style={[styles.poiBadge, { backgroundColor: '#475569' }]}>
-                <Text style={styles.poiIcon}>🚗</Text>
-              </View>
-              <Text style={styles.poiTitle}>Siddhi cabs</Text>
-            </View>
-          </View>
-
-          {/* Dispatch Route Polyline */}
-          <View style={styles.routeGuideline} />
+        /* Fallback for non-web native platforms */
+        <View style={styles.nativeFallback}>
+          <Pressable onPress={handleOpenGoogleMaps} style={styles.nativeFallbackBtn}>
+            <Text style={styles.nativeFallbackText}>Open in Google Maps ↗</Text>
+          </Pressable>
         </View>
       )}
 
-      {/* CENTER PIN WITH FLOATING SPEECH BUBBLE & RADAR PULSE */}
-      <View style={styles.centerPinAnchor}>
-        {/* Floating Dark Speech Bubble Callout */}
-        {showCallout && (
-          <View style={styles.speechBubbleWrapper}>
-            <View style={styles.speechBubble}>
-              <Text style={styles.speechBubbleTitle} numberOfLines={1}>
-                {calloutTitle}
-              </Text>
-              <Text style={styles.speechBubbleSubtitle} numberOfLines={1}>
-                {calloutSubtitle}
-              </Text>
-            </View>
-            <View style={styles.speechBubbleTriangle} />
+      {/* ── TOP MAP HEADER (Live GPS Status & Telemetry - only when not mini to avoid duplicate) ── */}
+      {!isMini && (
+        <View style={styles.topMapHeader} pointerEvents="box-none">
+          <View style={styles.districtBadge}>
+            <Text style={styles.districtText}>{displayDistrict}</Text>
           </View>
+
+          <View style={styles.telemetryStatusBadge}>
+            <View
+              style={[
+                styles.liveDot,
+                !isLive && styles.liveDotSearching,
+                syncTelemetry?.status === 'traffic_idle' && styles.liveDotTraffic,
+                syncTelemetry?.status === 'moving_synced' && styles.liveDotMoving,
+              ]}
+            />
+            <Text style={styles.telemetryStatusText}>
+              {syncTelemetry?.statusLabel || (isLive ? `GPS ±${accuracy || 5}m` : 'GPS ACTIVE')}
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {/* ── TOP RIGHT: Recenter and Maximize Controls ───────────────────── */}
+      <View style={styles.headerRightActions} pointerEvents="box-none">
+        {showMaximizeFab && (
+          <Pressable
+            onPress={handleToggleMaximize}
+            hitSlop={8}
+            style={({ pressed }) => [styles.maximizeFab, pressed && styles.maximizeFabPressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Maximize map view to full screen">
+            <Text style={styles.maximizeIcon}>⛶</Text>
+          </Pressable>
         )}
 
-        {/* Translucent Radar Circle Glow */}
-        <View style={[styles.radarAuraCircle, recenterPulse && styles.radarAuraPulse]} />
-        <View style={styles.radarAuraOuter} />
-
-        {/* Core Magenta Pin with White Highlight */}
-        <View style={styles.pinHead}>
-          <View style={styles.pinWhiteInner} />
-        </View>
-
-        {/* Ground Pin Shadow */}
-        <View style={styles.pinGroundShadow} />
-      </View>
-
-      {/* TOP HEADER: District, Live GPS Status & Calculated Movement Indicator */}
-      <View style={styles.topMapHeader}>
-        <View style={styles.districtBadge}>
-          <Text style={styles.districtText}>{displayDistrict}</Text>
-        </View>
-
-        {/* Smart Calculated Movement & GPS Status Indicator */}
-        <View style={styles.telemetryStatusBadge}>
-          <View
-            style={[
-              styles.liveDot,
-              !isLive && styles.liveDotSearching,
-              syncTelemetry?.status === 'traffic_idle' && styles.liveDotTraffic,
-              syncTelemetry?.status === 'moving_synced' && styles.liveDotMoving,
+        {showRecenterFab && (
+          <Pressable
+            onPress={handleRecenter}
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.recenterFab,
+              pressed && styles.recenterFabPressed,
+              recenterPulse && styles.recenterFabPulsing,
             ]}
-          />
-          <Text style={styles.telemetryStatusText}>
-            {syncTelemetry?.statusLabel || (isLive ? `GPS ±${accuracy || 5}m` : 'ACQUIRING GPS...')}
-          </Text>
+            accessibilityRole="button"
+            accessibilityLabel="Recenter map to rider live GPS location">
+            <Text style={styles.recenterIcon}>⌖</Text>
+          </Pressable>
+        )}
+      </View>
+
+      {/* ── BOTTOM BAR (Distance, ETA & Google Maps Action) ──────────────────── */}
+      {!isMini && !showBottomLocationSheet && (
+        <View style={styles.bottomBarContainer} pointerEvents="box-none">
+          <View style={styles.bottomRouteChip}>
+            <Text style={styles.routeChipText}>
+              {liveDistance !== null ? `${liveDistance} km` : `${defaultDistance} km`} •{' '}
+              {liveEta !== null ? `${liveEta} min` : `${defaultEta} min`}
+            </Text>
+          </View>
+
+          {showExternalLink && (
+            <Pressable
+              onPress={handleOpenGoogleMaps}
+              hitSlop={8}
+              style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}
+              accessibilityRole="link"
+              accessibilityLabel="Open turn-by-turn directions on Google Maps">
+              <Text style={styles.navButtonText}>Google Maps ↗</Text>
+            </Pressable>
+          )}
         </View>
-      </View>
-
-      {/* TOP RIGHT: Real-time Coordinates & Map Mode Switcher */}
-      <View style={styles.headerRightActions}>
-        <Pressable
-          onPress={() => setActiveMode((m) => (m === 'polygon' ? 'google' : 'polygon'))}
-          style={styles.modeToggleBtn}
-          accessibilityLabel="Switch between Polygon Vector and Google Maps view">
-          <Text style={styles.modeToggleText}>
-            {activeMode === 'polygon' ? '🗺️ Google' : '📐 3D Poly'}
-          </Text>
-        </Pressable>
-      </View>
-
-      {/* FLOATING TARGET GPS RE-CENTER FAB (⌖) */}
-      {showRecenterFab && (
-        <Pressable
-          onPress={handleRecenter}
-          hitSlop={8}
-          style={({ pressed }) => [
-            styles.recenterFab,
-            pressed && styles.recenterFabPressed,
-            recenterPulse && styles.recenterFabPulsing,
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel="Recenter map to rider live GPS location">
-          <Text style={styles.recenterIcon}>⌖</Text>
-        </Pressable>
       )}
 
-      {/* BOTTOM FLOATING SHEET (Shown in expanded/sheet view or on demand) */}
-      {showBottomLocationSheet ? (
+      {/* ── OPTIONAL BOTTOM LOCATION SHEET ─ */}
+      {showBottomLocationSheet && (
         <View style={styles.bottomLocationSheet}>
           <View style={styles.sheetInfoRow}>
             <View style={styles.sheetPinBox}>
@@ -331,27 +564,139 @@ export function MapView({
             <Text style={styles.confirmBtnText}>Confirm Location</Text>
           </Pressable>
         </View>
-      ) : (
-        /* Bottom Compact Route Bar */
-        <View style={styles.bottomBarContainer}>
-          <View style={styles.bottomRouteChip}>
-            <Text style={styles.routeChipText}>
-              {liveDistance !== null ? `${liveDistance} km` : `${defaultDistance} km`} • {liveEta !== null ? `${liveEta} min` : `${defaultEta} min`}
-            </Text>
+      )}
+
+      {/* ── FULL SCREEN MAXIMIZED MAP MODAL ─────────────────────────────────── */}
+      <Modal
+        visible={isMaximized}
+        animationType="slide"
+        transparent={false}
+        onRequestClose={handleCloseModal}>
+        <View style={styles.modalRoot}>
+          {/* Full-bleed Google Maps interactive 60fps pan/drag/zoom map */}
+          {Platform.OS === 'web' ? (
+            <View style={styles.modalMapFrame} pointerEvents="auto">
+              <iframe
+                ref={iframeModalRef}
+                srcDoc={interactiveMapHtml}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  height: '100%',
+                  border: 0,
+                  pointerEvents: 'auto',
+                  touchAction: 'pan-x pan-y pinch-zoom',
+                }}
+                title="Google Maps Live Navigation"
+              />
+            </View>
+          ) : (
+            <View style={styles.modalNativeFallback}>
+              <Pressable onPress={handleOpenGoogleMaps} style={styles.nativeFallbackBtn}>
+                <Text style={styles.nativeFallbackText}>Open in Google Maps App ↗</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {/* Top Floating Control Bar (Compact Mobile-Optimized) */}
+          <View style={styles.modalTopHeader} pointerEvents="box-none">
+            <View style={styles.modalTopLeftGroup} pointerEvents="auto">
+              <Pressable
+                onPress={handleCloseModal}
+                hitSlop={10}
+                style={({ pressed }) => [styles.modalCloseBtn, pressed && styles.modalCloseBtnPressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Close full screen map">
+                <Text style={styles.modalCloseIcon}>✕</Text>
+                <Text style={styles.modalCloseText}>Close</Text>
+              </Pressable>
+
+              <View style={styles.modalHeaderTitlePill}>
+                <View style={styles.liveDot} />
+                <Text style={styles.modalHeaderTitleText}>GOOGLE MAPS</Text>
+                <Text style={styles.modalGpsText}>±{accuracy || 5}m</Text>
+              </View>
+            </View>
+
+            <View style={styles.modalTopRightGroup} pointerEvents="auto">
+              <Pressable
+                onPress={handleToggleMapType}
+                hitSlop={8}
+                style={styles.modalMapTypeBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Switch map view">
+                <Text style={styles.modalMapTypeText}>
+                  {currentMapType === 'satellite' ? '🗺️ Map' : '🛰️ Satellite'}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleRecenter}
+                hitSlop={8}
+                style={[styles.recenterFab, recenterPulse && styles.recenterFabPulsing]}
+                accessibilityRole="button"
+                accessibilityLabel="Recenter map">
+                <Text style={styles.recenterIcon}>⌖</Text>
+              </Pressable>
+            </View>
           </View>
 
-          {showExternalLink && (
-            <Pressable
-              onPress={handleOpenGoogleMaps}
-              hitSlop={8}
-              style={styles.navButton}
-              accessibilityRole="link"
-              accessibilityLabel={`Open turn-by-turn directions to ${destination} on Google Maps`}>
-              <Text style={styles.navButtonText}>Google Maps ↗</Text>
-            </Pressable>
-          )}
+          {/* Bottom Floating Navigation Sheet */}
+          <View style={styles.modalBottomContainer} pointerEvents="box-none">
+            <View style={styles.modalBottomCard}>
+              {/* Route Summary */}
+              <View style={styles.modalRouteRows}>
+                <View style={styles.modalPointRow}>
+                  <View style={styles.pointIndicatorOrigin}>
+                    <View style={styles.pointDotOrigin} />
+                  </View>
+                  <View style={styles.modalPointCol}>
+                    <Text style={styles.modalPointLabel}>CURRENT LOCATION</Text>
+                    <Text style={styles.modalPointValue} numberOfLines={1}>
+                      {resolvedCurrentLocationName}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={[styles.modalPointRow, { marginTop: 6 }]}>
+                  <View style={styles.pointIndicatorDest}>
+                    <View style={styles.pointDotDest} />
+                  </View>
+                  <View style={styles.modalPointCol}>
+                    <Text style={styles.modalPointLabel}>DESTINATION</Text>
+                    <Text style={styles.modalPointValue} numberOfLines={1}>
+                      {destination} {destinationAddress ? `· ${destinationAddress}` : ''}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* Bottom Metrics and Big Pink Google Maps Action */}
+              <View style={styles.modalFooterRow}>
+                <View style={styles.modalMetricsBox}>
+                  <Text style={styles.modalMetricsDistance}>
+                    {liveDistance !== null ? `${liveDistance} km` : `${defaultDistance} km`}
+                  </Text>
+                  <Text style={styles.modalMetricsEta}>
+                    · {liveEta !== null ? `${liveEta} min ETA` : `${defaultEta} min ETA`}
+                  </Text>
+                </View>
+
+                <Pressable
+                  onPress={handleOpenGoogleMaps}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.modalActionBtn, pressed && styles.modalActionBtnPressed]}
+                  accessibilityRole="link"
+                  accessibilityLabel="Open in Google Maps">
+                  <Text style={styles.modalActionBtnText}>Google Maps ↗</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
         </View>
-      )}
+      </Modal>
     </View>
   );
 }
@@ -359,12 +704,12 @@ export function MapView({
 const styles = StyleSheet.create({
   mapContainer: {
     width: '100%',
-    backgroundColor: '#F1EFEA',
+    backgroundColor: '#E7ECF0',
     borderRadius: Radius.lg,
     overflow: 'hidden',
     position: 'relative',
     borderWidth: 1,
-    borderColor: '#E2DDD4',
+    borderColor: '#DFD8C8',
   },
   miniMapContainer: {
     borderRadius: Radius.md,
@@ -378,395 +723,178 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#E5E7EB',
   },
-
-  /* 3D BUILDING POLYGONS CANVAS */
-  polygonMapCanvas: {
+  nativeFallback: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#F3EFE9',
-    overflow: 'hidden',
-  },
-  balkampetRoad: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    right: '28%',
-    width: 64,
-    backgroundColor: '#9FB5C4',
-    borderLeftWidth: 2,
-    borderRightWidth: 2,
-    borderColor: '#8CA1B0',
+    backgroundColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 1,
+    padding: 16,
   },
-  roadLabelVertical: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: '#334155',
-    letterSpacing: 0.6,
-    transform: [{ rotate: '90deg' }],
-    backgroundColor: 'rgba(255, 255, 255, 0.75)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 3,
+  nativeFallbackBtn: {
+    backgroundColor: Palette.primary,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: Radius.md,
   },
-  crossStreetHorizontal: {
-    position: 'absolute',
-    top: '48%',
-    left: 0,
-    right: 0,
-    height: 48,
-    backgroundColor: '#A6BAC8',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    borderTopWidth: 2,
-    borderBottomWidth: 2,
-    borderColor: '#94A8B6',
-    zIndex: 1,
-  },
-  crossStreetTop: {
-    position: 'absolute',
-    top: 18,
-    left: 0,
-    right: '34%',
-    height: 32,
-    backgroundColor: '#AEC0CD',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-    zIndex: 1,
-  },
-  roadLabelHorizontal: {
-    fontSize: 8,
-    fontWeight: '700',
-    color: '#334155',
-    letterSpacing: 0.4,
-  },
-
-  /* 3D Building Blocks */
-  buildingPolygon: {
-    position: 'absolute',
-    backgroundColor: '#FAF8F4',
-    borderWidth: 1,
-    borderColor: '#DED8CC',
-    borderRadius: 4,
-    padding: 6,
-    shadowColor: '#7C7365',
-    shadowOffset: { width: 3, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 2,
-    elevation: 3,
-    zIndex: 2,
-  },
-  bldgFrosting: {
-    top: 10,
-    left: 10,
-    width: '42%',
-    height: 54,
-  },
-  bldgHi5: {
-    top: 72,
-    left: 12,
-    width: '40%',
-    height: 52,
-  },
-  bldgTaaza: {
-    bottom: 58,
-    left: 16,
-    width: '36%',
-    height: 48,
-  },
-  bldgSdf: {
-    top: '38%',
-    left: '28%',
-    width: '38%',
-    height: 56,
-  },
-  bldgSinghs: {
-    top: 10,
-    right: 6,
-    width: '24%',
-    height: 60,
-  },
-  bldgOptician: {
-    top: 78,
-    right: 6,
-    width: '24%',
-    height: 48,
-  },
-  bldgSiddhi: {
-    bottom: 12,
-    left: '26%',
-    width: '34%',
-    height: 32,
-  },
-  routeGuideline: {
-    position: 'absolute',
-    left: '46%',
-    top: 0,
-    bottom: '20%',
-    width: 6,
-    backgroundColor: '#3B82F6',
-    opacity: 0.35,
-    borderRadius: 3,
-    zIndex: 1,
-  },
-
-  /* POI Markers */
-  poiRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  poiBadge: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  poiIcon: {
-    fontSize: 9,
-  },
-  poiTextCol: {
-    flex: 1,
-  },
-  poiTitle: {
-    fontSize: 8.5,
-    fontWeight: '800',
-    color: '#1E293B',
-    lineHeight: 11,
-  },
-  poiSubtitle: {
-    fontSize: 7.5,
-    color: '#64748B',
-    lineHeight: 10,
-  },
-  poiTelugu: {
-    fontSize: 7.5,
-    color: '#475569',
-    fontWeight: '600',
-  },
-
-  /* CENTER PIN ANCHOR */
-  centerPinAnchor: {
-    position: 'absolute',
-    top: '46%',
-    left: '48%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 20,
-    transform: [{ translateX: -16 }, { translateY: -40 }],
-  },
-  speechBubbleWrapper: {
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  speechBubble: {
-    backgroundColor: '#161B26',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 9,
-    maxWidth: 240,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.28,
-    shadowRadius: 5,
-    elevation: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-  },
-  speechBubbleTitle: {
+  nativeFallbackText: {
     color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  speechBubbleSubtitle: {
-    color: '#94A3B8',
-    fontSize: 9,
-    fontWeight: '500',
-    textAlign: 'center',
-    marginTop: 2,
-  },
-  speechBubbleTriangle: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 6,
-    borderRightWidth: 6,
-    borderTopWidth: 6,
-    borderStyle: 'solid',
-    backgroundColor: 'transparent',
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderTopColor: '#161B26',
-    marginTop: -1,
-  },
-  radarAuraCircle: {
-    position: 'absolute',
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: 'rgba(66, 133, 244, 0.18)',
-    bottom: -6,
-  },
-  radarAuraPulse: {
-    backgroundColor: 'rgba(255, 43, 133, 0.35)',
-    transform: [{ scale: 1.3 }],
-  },
-  radarAuraOuter: {
-    position: 'absolute',
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 43, 133, 0.18)',
-    bottom: 6,
-  },
-  pinHead: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#FF2B85',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2.5,
-    borderColor: '#FFFFFF',
-    shadowColor: '#FF2B85',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.45,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  pinWhiteInner: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#FFFFFF',
-  },
-  pinGroundShadow: {
-    width: 14,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: 'rgba(15, 23, 42, 0.35)',
-    marginTop: 2,
+    fontWeight: '700',
+    fontSize: 14,
   },
 
-  /* HEADER & BADGES */
+  /* ── TOP MAP HEADER ────────────────────────────────────────────────────── */
   topMapHeader: {
     position: 'absolute',
     top: 8,
     left: 8,
-    right: 76,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    zIndex: 10,
+    gap: 5,
+    zIndex: 12,
   },
   districtBadge: {
-    backgroundColor: '#1E293B',
     paddingHorizontal: 8,
-    paddingVertical: 3.5,
+    paddingVertical: 4,
     borderRadius: Radius.sm,
+    backgroundColor: 'rgba(15, 23, 42, 0.92)',
+    boxShadow: '0 2px 5px rgba(0, 0, 0, 0.22)',
   },
   districtText: {
     color: '#FFFFFF',
-    fontSize: 9.5,
+    fontSize: 10.5,
     fontWeight: '800',
-    letterSpacing: 0.8,
+    letterSpacing: 0.5,
   },
   telemetryStatusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    gap: 4,
     paddingHorizontal: 8,
-    paddingVertical: 3.5,
+    paddingVertical: 4,
     borderRadius: Radius.sm,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 2,
-    elevation: 2,
-    flexShrink: 1,
+    boxShadow: '0 2px 5px rgba(0, 0, 0, 0.1)',
   },
   liveDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
     backgroundColor: '#10B981',
   },
   liveDotSearching: {
     backgroundColor: '#F59E0B',
   },
   liveDotTraffic: {
-    backgroundColor: '#64748B',
+    backgroundColor: '#6366F1',
   },
   liveDotMoving: {
-    backgroundColor: '#FF2B85',
+    backgroundColor: '#EC4899',
   },
   telemetryStatusText: {
-    color: '#0F172A',
-    fontSize: 8.5,
-    fontWeight: '800',
-    letterSpacing: 0.2,
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#334155',
+    letterSpacing: 0.3,
   },
+
+  /* ── TOP RIGHT CONTROLS ────────────────────────────────────────────────── */
   headerRightActions: {
     position: 'absolute',
     top: 8,
     right: 8,
-    zIndex: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    zIndex: 12,
   },
-  modeToggleBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  modeToggleText: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: '#1E293B',
-  },
-
-  /* RECENTER FAB */
-  recenterFab: {
-    position: 'absolute',
-    right: 12,
-    bottom: 46,
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#FFFFFF',
+  maximizeFab: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 5,
-    zIndex: 15,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#CBD5E1',
+    boxShadow: '0 2px 5px rgba(0, 0, 0, 0.15)',
+  },
+  maximizeFabPressed: {
+    backgroundColor: '#F1F5F9',
+    transform: [{ scale: 0.94 }],
+  },
+  maximizeIcon: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  recenterFab: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    boxShadow: '0 2px 5px rgba(0, 0, 0, 0.15)',
   },
   recenterFabPressed: {
     backgroundColor: '#F1F5F9',
-    transform: [{ scale: 0.95 }],
+    transform: [{ scale: 0.94 }],
   },
   recenterFabPulsing: {
-    borderColor: '#FF2B85',
-    backgroundColor: '#FFEBF3',
+    borderColor: Palette.primary,
   },
   recenterIcon: {
-    fontSize: 18,
+    fontSize: 15,
+    fontWeight: '800',
     color: '#0F172A',
-    fontWeight: '900',
   },
 
-  /* BOTTOM LOCATION SHEET (Matching uploaded screenshot) */
+  /* ── BOTTOM BAR ────────────────────────────────────────────────────────── */
+  bottomBarContainer: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    zIndex: 12,
+  },
+  bottomRouteChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: Radius.sm,
+    backgroundColor: 'rgba(15, 23, 42, 0.92)',
+    boxShadow: '0 2px 5px rgba(0, 0, 0, 0.2)',
+  },
+  routeChipText: {
+    color: '#FFFFFF',
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  navButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: Radius.pill,
+    backgroundColor: Palette.primary,
+    boxShadow: '0 2px 8px rgba(255, 43, 133, 0.38)',
+  },
+  navButtonPressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.96 }],
+  },
+  navButtonText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
+
+  /* ── BOTTOM LOCATION SHEET ─────────────────────────────────────────────── */
   bottomLocationSheet: {
     position: 'absolute',
     bottom: 0,
@@ -775,26 +903,24 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
-    padding: 12,
+    padding: 14,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -3 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.1,
     shadowRadius: 6,
-    elevation: 8,
-    zIndex: 18,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    elevation: 10,
+    zIndex: 15,
   },
   sheetInfoRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginBottom: 10,
+    marginBottom: 12,
   },
   sheetPinBox: {
     width: 36,
     height: 36,
-    borderRadius: 8,
+    borderRadius: 18,
     backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
@@ -813,7 +939,7 @@ const styles = StyleSheet.create({
   sheetSubtitle: {
     fontSize: 11,
     color: '#64748B',
-    marginTop: 1,
+    marginTop: 2,
   },
   confirmBtn: {
     backgroundColor: '#FF2B85',
@@ -821,15 +947,9 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#FF2B85',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
   },
   confirmBtnPressed: {
     opacity: 0.9,
-    transform: [{ scale: 0.99 }],
   },
   confirmBtnText: {
     color: '#FFFFFF',
@@ -837,40 +957,232 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 
-  /* COMPACT BOTTOM ROUTE BAR */
-  bottomBarContainer: {
-    position: 'absolute',
-    bottom: 8,
-    left: 8,
-    right: 8,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    zIndex: 10,
+  /* ── MAXIMIZED FULL SCREEN MODAL ───────────────────────────────────────── */
+  modalRoot: {
+    flex: 1,
+    backgroundColor: '#0F172A',
+    position: Platform.OS === 'web' ? 'fixed' : 'relative',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
+    overflow: 'hidden',
+    zIndex: 9999,
   },
-  bottomRouteChip: {
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    paddingHorizontal: 10,
-    paddingVertical: 4.5,
+  modalMapFrame: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    overflow: 'hidden',
+  },
+  modalNativeFallback: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  modalTopHeader: {
+    position: Platform.OS === 'web' ? 'fixed' : 'absolute',
+    top: Platform.OS === 'ios' ? 48 : 16,
+    left: 14,
+    right: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    zIndex: 10001,
+    gap: 8,
+    userSelect: 'none',
+  },
+  modalTopLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  modalCloseBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: Radius.pill,
+    backgroundColor: 'rgba(15, 23, 42, 0.94)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.3)',
+  },
+  modalCloseBtnPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.96 }],
+  },
+  modalCloseIcon: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+  modalCloseText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.3,
+  },
+  modalHeaderTitlePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)',
   },
-  routeChipText: {
+  modalHeaderTitleText: {
     fontSize: 10,
     fontWeight: '800',
-    color: Palette.ink,
-    fontVariant: ['tabular-nums'],
+    color: '#0F172A',
+    letterSpacing: 0.4,
   },
-  navButton: {
-    backgroundColor: Palette.ink,
-    paddingHorizontal: 10,
-    paddingVertical: 4.5,
-    borderRadius: Radius.pill,
-  },
-  navButtonText: {
-    color: Palette.white,
-    fontSize: 10,
+  modalGpsText: {
+    fontSize: 9.5,
     fontWeight: '700',
+    color: '#0F766E',
+  },
+  modalTopRightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  modalMapTypeBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    boxShadow: '0 2px 5px rgba(0, 0, 0, 0.15)',
+  },
+  modalMapTypeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  modalBottomContainer: {
+    position: Platform.OS === 'web' ? 'fixed' : 'absolute',
+    bottom: Platform.OS === 'ios' ? 36 : 18,
+    left: 14,
+    right: 14,
+    zIndex: 10001,
+    userSelect: 'none',
+  },
+  modalBottomCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: Radius.xl,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.22)',
+    gap: 10,
+    userSelect: 'none',
+    touchAction: 'manipulation',
+  },
+  modalRouteRows: {
+    gap: 6,
+  },
+  modalPointRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  pointIndicatorOrigin: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  pointDotOrigin: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10B981',
+  },
+  pointIndicatorDest: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#FDF2F8',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#FBCFE8',
+  },
+  pointDotDest: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#FF2B85',
+  },
+  modalPointCol: {
+    flex: 1,
+  },
+  modalPointLabel: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.5,
+  },
+  modalPointValue: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginTop: 0.5,
+  },
+  modalFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  modalMetricsBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  modalMetricsDistance: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#FF2B85',
+  },
+  modalMetricsEta: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  modalActionBtn: {
+    backgroundColor: '#FF2B85',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: Radius.pill,
+    boxShadow: '0 2px 8px rgba(255, 43, 133, 0.38)',
+  },
+  modalActionBtnPressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.97 }],
+  },
+  modalActionBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.2,
   },
 });

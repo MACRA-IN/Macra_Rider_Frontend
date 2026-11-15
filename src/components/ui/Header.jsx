@@ -44,13 +44,15 @@ export function Header({
               <Text style={styles.backArrow}>←</Text>
             </Pressable>
           )}
-          <View>
-            <Text style={[styles.title, Typography.h2]}>{title}</Text>
-            {subtitle && (
-              <Text style={[styles.subtitle, Typography.caption]}>
+          <View style={styles.titleCol}>
+            <Text style={[styles.title, Typography.h2]} numberOfLines={1}>
+              {title}
+            </Text>
+            {subtitle ? (
+              <Text style={[styles.subtitle, Typography.caption]} numberOfLines={2}>
                 {subtitle}
               </Text>
-            )}
+            ) : null}
           </View>
         </View>
 
@@ -66,6 +68,7 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.md,
     paddingBottom: Spacing.sm,
     backgroundColor: Palette.canvas,
+    flexShrink: 0,
   },
   stageText: {
     ...Typography.captionSmall,
@@ -76,11 +79,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: Spacing.md,
   },
   leftCol: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    minWidth: 0,
+  },
+  titleCol: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
   },
   backButton: {
     paddingRight: Spacing.md,
@@ -99,7 +109,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   rightAction: {
-    marginLeft: Spacing.md,
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
 });
-

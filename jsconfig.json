@@ -2,6 +2,7 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
+      "@/assets/*": ["assets/*", "src/assets/*"],
       "@/*": ["src/*"]
     },
     "jsx": "react-native"

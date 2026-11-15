@@ -144,7 +144,12 @@ export default function SplashScreen() {
 function ScooterSvg() {
   if (Platform.OS === 'web') {
     return (
-      <svg width="250" height="170" viewBox="0 0 250 170" fill="none">
+      <svg
+        width="250"
+        height="170"
+        viewBox="0 0 250 170"
+        fill="none"
+        style={{ maxWidth: '100%', height: 'auto', display: 'block' }}>
         {/* Rider Helmet */}
         <circle cx="118" cy="46" r="16" fill="#FF2B85" />
         {/* Face & Ear */}
@@ -205,9 +210,13 @@ const styles = StyleSheet.create({
   container: {
     backgroundColor: Palette.canvas,
     flex: 1,
+    width: '100%',
   },
   screenInner: {
     flex: 1,
+    width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
     paddingHorizontal: Spacing.lg,
     paddingTop: 36,
     paddingBottom: 28,
@@ -215,6 +224,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   brandHeader: {
+    width: '100%',
     alignItems: 'center',
     marginTop: 12,
   },
@@ -247,6 +257,8 @@ const styles = StyleSheet.create({
   },
   illustrationCard: {
     width: '100%',
+    maxWidth: 360,
+    alignSelf: 'center',
     height: 240,
     backgroundColor: '#FFF0F7',
     borderRadius: Radius.xl,
@@ -277,6 +289,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 3,
     marginTop: 10,
+    width: '100%',
   },
   roadTrack: {
     position: 'absolute',
@@ -287,6 +300,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFCAE4',
   },
   textBlock: {
+    width: '100%',
     alignItems: 'center',
     marginVertical: Spacing.sm,
   },
@@ -324,6 +338,8 @@ const styles = StyleSheet.create({
   },
   ctaRow: {
     width: '100%',
+    maxWidth: 360,
+    alignSelf: 'center',
     marginTop: Spacing.sm,
   },
 });

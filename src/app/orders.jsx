@@ -8,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   Badge,
@@ -36,6 +37,8 @@ const TABS = [
 export default function OrdersScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
+  const insets = useSafeAreaInsets();
+  const bottomBarPadding = Math.max(insets.bottom, 10) + 68;
 
   const [activeTab, setActiveTab] = useState(params.tab || 'assigned');
   const [assignments, setAssignments] = useState([]);
@@ -92,6 +95,19 @@ export default function OrdersScreen() {
           title="Orders"
           subtitle="8 orders today, grouped into 4 kitchen assignments. 1 assignment needs your attention."
         />
+      }
+      footer={
+        activeTab === 'assigned' && activeAssignment ? (
+          <View style={[styles.footerContainer, { paddingBottom: bottomBarPadding }]}>
+            <Button
+              title="Accept assignment · 2 orders"
+              onPress={() => handleAcceptAssignment(activeAssignment.id)}
+              size="lg"
+              fullWidth
+            />
+            <Text style={styles.groupGuidance}>Accept once. Collect both orders together.</Text>
+          </View>
+        ) : null
       }>
       <View style={styles.content}>
         {/* Horizontal Filter Tabs */}
@@ -161,13 +177,11 @@ export default function OrdersScreen() {
                   pressed && styles.kitchenLocationPressed,
                 ]}
                 accessibilityLabel={`Open location of ${activeAssignment.kitchen.name} on map`}>
-                <Icon name="map-pin" size={15} color={Palette.primary} />
-                <Text style={[styles.kitchenAddress, Typography.caption]}>
+                <Icon name="map-pin" size={14} color={Palette.primary} />
+                <Text style={styles.kitchenAddress}>
                   {activeAssignment.kitchen.location}
                 </Text>
-                <View style={styles.arrowButton}>
-                  <Text style={styles.arrowIcon}>↗</Text>
-                </View>
+                <Text style={styles.arrowIcon}>↗</Text>
               </Pressable>
 
               <View style={styles.assignmentDetailsBadgeRow}>
@@ -205,14 +219,6 @@ export default function OrdersScreen() {
                 ))}
               </View>
 
-              <Button
-                title="Accept assignment · 2 orders"
-                onPress={() => handleAcceptAssignment(activeAssignment.id)}
-                size="lg"
-                fullWidth
-              />
-
-              <Text style={styles.groupGuidance}>Accept once. Collect both orders together.</Text>
             </Card>
           </View>
         ) : (
@@ -230,7 +236,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.massive,
+    paddingBottom: 160,
   },
   tabsContainer: {
     flexDirection: 'row',
@@ -294,36 +300,32 @@ const styles = StyleSheet.create({
   kitchenLocationPressable: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginTop: 4,
+    gap: 6,
+    marginTop: 6,
+    marginBottom: 4,
     alignSelf: 'flex-start',
-    paddingVertical: 2,
-    paddingHorizontal: 4,
-    borderRadius: Radius.xs,
+    backgroundColor: '#FCE7F3',
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 43, 133, 0.15)',
   },
   kitchenLocationPressed: {
-    opacity: 0.7,
-    backgroundColor: Palette.pastelPetal,
+    opacity: 0.85,
+    backgroundColor: '#FBCFE8',
   },
   kitchenAddress: {
-    color: Palette.ink,
-    fontWeight: '500',
-    textDecorationLine: 'underline',
-  },
-  arrowButton: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: Palette.pastelPetal,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 6,
+    color: '#0F172A',
+    fontWeight: '600',
+    fontSize: 13,
   },
   arrowIcon: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
     color: Palette.primary,
-    lineHeight: 14,
+    marginLeft: 2,
+    lineHeight: 15,
   },
   assignmentDetailsBadgeRow: {
     flexDirection: 'row',
@@ -404,11 +406,23 @@ const styles = StyleSheet.create({
     color: Palette.muted,
     marginTop: 1,
   },
+  footerContainer: {
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
+    backgroundColor: Palette.white,
+    borderTopWidth: 1,
+    borderTopColor: Palette.line,
+    shadowColor: '#17191C',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 8,
+  },
   groupGuidance: {
     ...Typography.caption,
     color: Palette.muted,
     textAlign: 'center',
-    marginTop: 8,
+    marginTop: 6,
   },
   completedSection: {
     gap: Spacing.sm,

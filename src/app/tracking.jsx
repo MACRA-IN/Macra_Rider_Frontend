@@ -40,7 +40,7 @@ export default function TrackingScreen() {
   const [submittingHandover, setSubmittingHandover] = useState(false);
   const [successCelebration, setSuccessCelebration] = useState(null);
 
-  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network } =
+  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network, suburb, city, address, displayAddress } =
     useRealtimeLocation();
 
   useEffect(() => {
@@ -201,12 +201,15 @@ export default function TrackingScreen() {
 
         {/* Real-Time Map with Live Rider Position */}
         <MapView
-          destination={`${selectedOrder.customer.name.split(' ')[0]} · Stop ${selectedOrder.stopSequence}`}
-          district={suburb?.toUpperCase() || 'DELIVERY ZONE'}
+          destination={`${selectedOrder.customer.name.split(' ')[0]} (Stop ${selectedOrder.stopSequence})`}
+          destinationAddress={selectedOrder.customer.address}
+          currentLocationName={displayAddress || address || (suburb && city && suburb.toLowerCase() !== city.toLowerCase() ? `${suburb}, ${city}` : suburb || 'Current Location')}
+          district={suburb ? suburb.toUpperCase() : (city ? city.toUpperCase() : 'LOCAL ZONE')}
           distanceKm={liveDistance}
           etaMinutes={liveEta}
           targetCoords={localizedCustomerCoords}
           height={250}
+          mapMode="google"
           calloutTitle="Order will be delivered here"
           calloutSubtitle="Place the pin to your exact location"
           locationSheetTitle={selectedOrder.customer.shortAddress || 'Srinivasa Nagar'}
@@ -292,6 +295,7 @@ export default function TrackingScreen() {
                 fullWidth
                 leftIcon={<Icon name="check-circle" size={18} color={Palette.white} />}
                 onPress={() => {
+                  OrdersService.setArrivedAtDoorstep(assignment.id, selectedOrder.id).catch(() => {});
                   NotificationService.notifyDoorstepArrival(
                     selectedOrder.customer.name,
                     selectedOrder.orderNumber
@@ -392,7 +396,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.massive,
+    paddingBottom: Spacing.md,
   },
   telemetryBar: {
     flexDirection: 'row',

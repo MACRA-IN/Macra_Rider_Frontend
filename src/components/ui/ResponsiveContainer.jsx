@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { usePathname } from 'expo-router';
 
 import { Palette } from '@/constants/colors';
 import { Layout } from '@/constants/layout';
@@ -17,16 +18,40 @@ export function ResponsiveContainer({
   header,
   footer,
   scrollable = false,
+  hasTabBar,
   style,
   contentContainerStyle,
 }) {
-  const { isDesktop, isTablet } = useResponsive();
-  const isLargeScreen = (isDesktop || isTablet) && Platform.OS === 'web';
+  const { width } = useResponsive();
+  let pathname = '';
+  try {
+    pathname = usePathname();
+  } catch (e) {}
+
+  const isStandalone =
+    pathname === '/splash' ||
+    pathname === '/login' ||
+    pathname === '/otp' ||
+    pathname === '/notifications' ||
+    pathname === '/order-details' ||
+    pathname === '/kitchen-pickup' ||
+    pathname === '/chat' ||
+    pathname === '/tracking';
+
+  // Only apply bottom tab bar spacing (72px) on main tab screens where the floating tab bar exists
+  const showTabBarPadding = hasTabBar !== undefined ? hasTabBar : !isStandalone;
+
+  // Only apply desktop phone-frame styling when viewing on genuine desktop screens (> 500px)
+  const isLargeScreen = width > 500 && Platform.OS === 'web';
 
   const body = scrollable ? (
     <ScrollView
       style={styles.scrollView}
-      contentContainerStyle={[styles.scrollContent, contentContainerStyle]}
+      contentContainerStyle={[
+        styles.scrollContent,
+        showTabBarPadding && styles.tabBarPadding,
+        contentContainerStyle,
+      ]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}>
       {children}
@@ -55,26 +80,34 @@ export function ResponsiveContainer({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
+    width: '100%',
     backgroundColor: Palette.canvas,
+    ...(Platform.OS === 'web' ? { height: '100vh', maxHeight: '100vh', overflow: 'hidden' } : {}),
   },
   keyboardAvoid: {
     flex: 1,
+    width: '100%',
+    minHeight: 0,
   },
   outerShell: {
     flex: 1,
     width: '100%',
-    alignItems: 'center',
     backgroundColor: Palette.canvas,
+    minHeight: 0,
   },
   desktopOuterShell: {
     backgroundColor: '#F3F4F6',
+    alignItems: 'center',
     justifyContent: 'center',
   },
   deviceFrame: {
     flex: 1,
     width: '100%',
     maxWidth: Layout.maxContentWidth,
+    alignSelf: 'center',
     backgroundColor: Palette.canvas,
+    minHeight: 0,
+    overflow: 'hidden',
   },
   desktopDeviceFrame: {
     height: '100%',
@@ -90,12 +123,21 @@ const styles = StyleSheet.create({
   },
   scrollView: {
     flex: 1,
+    width: '100%',
+    minHeight: 0,
+    ...(Platform.OS === 'web' ? { overscrollBehavior: 'contain' } : {}),
   },
   scrollContent: {
     flexGrow: 1,
-    paddingBottom: 72, // Space for bottom tab bar
+    width: '100%',
+  },
+  tabBarPadding: {
+    paddingBottom: 72, // Space for bottom tab bar on main tab screens only
   },
   staticContent: {
     flex: 1,
+    width: '100%',
+    minHeight: 0,
+    overflow: 'hidden',
   },
 });

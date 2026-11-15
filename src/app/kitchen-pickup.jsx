@@ -37,7 +37,7 @@ export default function KitchenPickupScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network, suburb, city, address } =
+  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network, suburb, city, address, displayAddress } =
     useRealtimeLocation();
 
   useEffect(() => {
@@ -55,17 +55,16 @@ export default function KitchenPickupScreen() {
     return (
       assignment?.kitchen || {
         id: 'k-green-table',
-        name: 'Green Table Kitchen',
-        location: 'Near Begumpet Metro Station',
-        address: 'Near Begumpet Metro Station (Exit Gate 2, Beside Main Road), Begumpet, Hyderabad 500016',
+        name: 'Macra DarkStore Kitchen',
+        location: suburb ? `${suburb} Hub` : 'Delivery Hub',
+        address: address || `${suburb || 'Local Zone'}, ${city || 'India'}`,
         phone: '040 4123 8920',
-        coordinates: {
-          latitude: 17.4378,
-          longitude: 78.4586,
-        },
+        coordinates: coords
+          ? { latitude: coords.latitude + 0.005, longitude: coords.longitude + 0.005 }
+          : { latitude: 17.4378, longitude: 78.4586 },
       }
     );
-  }, [assignment]);
+  }, [assignment, coords, suburb, city, address]);
 
   const handleToggleCheck = async (orderId) => {
     setErrorMessage('');
@@ -176,11 +175,14 @@ export default function KitchenPickupScreen() {
 
             <MapView
               destination={kitchenToUse?.name || assignment.kitchen.name}
+              destinationAddress={kitchenToUse?.address || kitchenToUse?.location}
+              currentLocationName={displayAddress || address || (suburb && city && suburb.toLowerCase() !== city.toLowerCase() ? `${suburb}, ${city}` : suburb || 'Current Location')}
               district={kitchenToUse?.location?.split(',')?.[0]?.trim()?.toUpperCase() || 'ZONE'}
               distanceKm={liveDistance}
               etaMinutes={liveEta}
               targetCoords={kitchenToUse?.coordinates}
-              height={220}
+              height={230}
+              mapMode="google"
               style={styles.mapSpacing}
             />
 
@@ -222,7 +224,10 @@ export default function KitchenPickupScreen() {
                 title="I’ve arrived at kitchen"
                 variant="primary"
                 size="lg"
-                onPress={() => {
+                onPress={async () => {
+                  try {
+                    await OrdersService.markArrivedAtKitchen(assignment.id);
+                  } catch (e) {}
                   NotificationService.sendNotification({
                     title: '📍 Arrived at Kitchen Counter',
                     body: `At ${assignment.kitchen.name}. Collect ready orders before departing.`,
@@ -350,7 +355,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.massive,
+    paddingBottom: Spacing.md,
   },
   telemetryBar: {
     flexDirection: 'row',

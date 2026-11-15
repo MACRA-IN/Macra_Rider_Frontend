@@ -78,7 +78,7 @@ export default function OrderDetailsScreen() {
         <Header
           stage="06 / 12 · RIDER JOURNEY"
           title={assignment.assignmentNumber}
-          subtitle="Accepted at 12:26 PM · One kitchen pickup, two customer deliveries."
+          subtitle="Accepted at 12:26 PM"
           showBack
           onBack={() => {
             if (router.canGoBack && router.canGoBack()) {
@@ -113,13 +113,11 @@ export default function OrderDetailsScreen() {
               pressed && styles.kitchenLocationPressed,
             ]}
             accessibilityLabel={`Open location of ${assignment.kitchen.name} on map`}>
-            <Icon name="map-pin" size={15} color={Palette.primary} />
-            <Text style={[styles.kitchenAddress, Typography.bodyMedium]}>
-              {assignment.kitchen.address}
+            <Icon name="map-pin" size={14} color={Palette.primary} />
+            <Text style={styles.kitchenAddress}>
+              {assignment.kitchen.location || assignment.kitchen.address}
             </Text>
-            <View style={styles.arrowButton}>
-              <Text style={styles.arrowIcon}>↗</Text>
-            </View>
+            <Text style={styles.arrowIcon}>↗</Text>
           </Pressable>
 
           <View style={styles.kitchenMetaRow}>
@@ -135,12 +133,6 @@ export default function OrderDetailsScreen() {
             <Text style={styles.timeBadge}>Pickup by {assignment.pickupDeadline} (9 min)</Text>
           </View>
 
-          <View style={styles.divider} />
-
-          <View style={styles.instructionsBox}>
-            <Text style={styles.instructionHeading}>KITCHEN PICKUP INSTRUCTIONS:</Text>
-            <Text style={styles.instructionText}>{assignment.kitchen.instructions}</Text>
-          </View>
         </Card>
 
         {/* Customer Delivery Stops Section */}
@@ -216,7 +208,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.massive,
+    paddingBottom: Spacing.md,
   },
   sectionCard: {
     marginBottom: Spacing.xl,
@@ -239,37 +231,32 @@ const styles = StyleSheet.create({
   kitchenLocationPressable: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginTop: 4,
+    gap: 6,
+    marginTop: 6,
+    marginBottom: 4,
     alignSelf: 'flex-start',
-    paddingVertical: 2,
-    paddingHorizontal: 4,
-    borderRadius: Radius.xs,
+    backgroundColor: '#FCE7F3',
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 43, 133, 0.15)',
   },
   kitchenLocationPressed: {
-    opacity: 0.7,
-    backgroundColor: Palette.pastelPetal,
+    opacity: 0.85,
+    backgroundColor: '#FBCFE8',
   },
   kitchenAddress: {
-    color: Palette.ink,
-    fontWeight: '500',
-    textDecorationLine: 'underline',
-    flex: 1,
-  },
-  arrowButton: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: Palette.pastelPetal,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 6,
+    color: '#0F172A',
+    fontWeight: '600',
+    fontSize: 13,
   },
   arrowIcon: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
     color: Palette.primary,
-    lineHeight: 14,
+    marginLeft: 2,
+    lineHeight: 15,
   },
   kitchenMetaRow: {
     marginTop: 8,
@@ -296,30 +283,6 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: Radius.sm,
     alignSelf: 'flex-start',
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Palette.line,
-    marginVertical: Spacing.md,
-  },
-  instructionsBox: {
-    backgroundColor: '#FAFCFA',
-    borderRadius: Radius.sm,
-    padding: Spacing.sm,
-    borderLeftWidth: 3,
-    borderLeftColor: Palette.primary,
-  },
-  instructionHeading: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: Palette.muted,
-    letterSpacing: 0.8,
-    marginBottom: 4,
-  },
-  instructionText: {
-    ...Typography.caption,
-    color: Palette.ink,
-    lineHeight: 18,
   },
   sectionHeadingRow: {
     flexDirection: 'row',
