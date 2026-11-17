@@ -13,6 +13,15 @@ import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
 import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
 
+let WebView = null;
+if (Platform.OS !== 'web') {
+  try {
+    WebView = require('react-native-webview').WebView;
+  } catch (e) {
+    console.warn('react-native-webview could not be loaded:', e);
+  }
+}
+
 // Default Begumpet, Hyderabad coordinates
 const DEFAULT_BEGUMPET_COORDS = {
   latitude: 17.4378,
@@ -67,7 +76,23 @@ export function MapView({
   const [currentMapType, setCurrentMapType] = useState(mapType);
   const [internalIsMaximized, setInternalIsMaximized] = useState(false);
   const isMaximized = controlledIsMaximized !== undefined ? controlledIsMaximized : internalIsMaximized;
+  const iframeRef = useRef(null);
   const iframeModalRef = useRef(null);
+  const webviewRef = useRef(null);
+  const webviewModalRef = useRef(null);
+
+  const postToMap = (msg) => {
+    try {
+      if (Platform.OS === 'web') {
+        iframeRef.current?.contentWindow?.postMessage(msg, '*');
+        iframeModalRef.current?.contentWindow?.postMessage(msg, '*');
+      } else {
+        const json = JSON.stringify(msg);
+        webviewRef.current?.postMessage(json);
+        webviewModalRef.current?.postMessage(json);
+      }
+    } catch (e) {}
+  };
 
   const handleToggleMaximize = () => {
     if (onToggleMaximize) {
@@ -146,32 +171,23 @@ export function MapView({
   const handleRecenter = () => {
     setRecenterPulse(true);
     setTimeout(() => setRecenterPulse(false), 1200);
-    try {
-      iframeModalRef.current?.contentWindow?.postMessage({ type: 'RECENTER' }, '*');
-    } catch (e) {}
+    postToMap({ type: 'RECENTER' });
   };
 
   const handleToggleMapType = () => {
     const next = currentMapType === 'satellite' ? 'roadmap' : 'satellite';
     setCurrentMapType(next);
-    try {
-      iframeModalRef.current?.contentWindow?.postMessage({ type: 'SWITCH_LAYER', mapType: next }, '*');
-    } catch (e) {}
+    postToMap({ type: 'SWITCH_LAYER', mapType: next });
   };
 
-  // Real-time position synchronization with interactive map iframe
+  // Real-time position synchronization with interactive map
   useEffect(() => {
     if (resolvedCurrentLocationCoords?.latitude && resolvedCurrentLocationCoords?.longitude) {
-      try {
-        iframeModalRef.current?.contentWindow?.postMessage(
-          {
-            type: 'UPDATE_COORDS',
-            latitude: resolvedCurrentLocationCoords.latitude,
-            longitude: resolvedCurrentLocationCoords.longitude,
-          },
-          '*'
-        );
-      } catch (e) {}
+      postToMap({
+        type: 'UPDATE_COORDS',
+        latitude: resolvedCurrentLocationCoords.latitude,
+        longitude: resolvedCurrentLocationCoords.longitude,
+      });
     }
   }, [resolvedCurrentLocationCoords?.latitude, resolvedCurrentLocationCoords?.longitude]);
 
@@ -411,16 +427,29 @@ export function MapView({
       }
     };
 
-    window.addEventListener('message', function(event) {
-      if (!event.data) return;
-      if (event.data.type === 'UPDATE_COORDS') {
-        window.updateRiderPosition(event.data.latitude, event.data.longitude);
-      } else if (event.data.type === 'RECENTER') {
-        window.recenterMap();
-      } else if (event.data.type === 'SWITCH_LAYER') {
-        window.switchLayer(event.data.mapType);
+    function handleIncomingMapMessage(raw) {
+      if (!raw) return;
+      var data = raw;
+      if (typeof data === 'string') {
+        try { data = JSON.parse(data); } catch (e) {}
       }
+      if (!data) return;
+      if (data.type === 'UPDATE_COORDS') {
+        window.updateRiderPosition(data.latitude, data.longitude);
+      } else if (data.type === 'RECENTER') {
+        window.recenterMap();
+      } else if (data.type === 'SWITCH_LAYER') {
+        window.switchLayer(data.mapType);
+      }
+    }
+    window.addEventListener('message', function(event) {
+      handleIncomingMapMessage(event.data);
     });
+    document.addEventListener('message', function(event) {
+      handleIncomingMapMessage(event.data);
+    });
+    setTimeout(function() { if (map) map.invalidateSize(); }, 300);
+    setTimeout(function() { if (map) map.invalidateSize(); }, 1000);
   </script>
 </body>
 </html>`;
@@ -443,6 +472,7 @@ export function MapView({
       {Platform.OS === 'web' ? (
         <View style={styles.webMapFrame}>
           <iframe
+            ref={iframeRef}
             srcDoc={interactiveMapHtml}
             style={{
               position: 'absolute',
@@ -455,6 +485,23 @@ export function MapView({
               touchAction: 'pan-x pan-y pinch-zoom',
             }}
             title="Google Maps Navigation"
+          />
+        </View>
+      ) : WebView ? (
+        <View style={styles.webMapFrame}>
+          <WebView
+            ref={webviewRef}
+            originWhitelist={['*']}
+            source={{ html: interactiveMapHtml }}
+            style={styles.webView}
+            javaScriptEnabled={true}
+            domStorageEnabled={true}
+            startInLoadingState={true}
+            scalesPageToFit={true}
+            mixedContentMode="always"
+            allowsInlineMediaPlayback={true}
+            nestedScrollEnabled={true}
+            scrollEnabled={true}
           />
         </View>
       ) : (
@@ -592,6 +639,23 @@ export function MapView({
                 title="Google Maps Live Navigation"
               />
             </View>
+          ) : WebView ? (
+            <View style={styles.modalMapFrame} pointerEvents="auto">
+              <WebView
+                ref={webviewModalRef}
+                originWhitelist={['*']}
+                source={{ html: interactiveMapHtml }}
+                style={styles.webView}
+                javaScriptEnabled={true}
+                domStorageEnabled={true}
+                startInLoadingState={true}
+                scalesPageToFit={true}
+                mixedContentMode="always"
+                allowsInlineMediaPlayback={true}
+                nestedScrollEnabled={true}
+                scrollEnabled={true}
+              />
+            </View>
           ) : (
             <View style={styles.modalNativeFallback}>
               <Pressable onPress={handleOpenGoogleMaps} style={styles.nativeFallbackBtn}>
@@ -722,6 +786,12 @@ const styles = StyleSheet.create({
     bottom: 0,
     overflow: 'hidden',
     backgroundColor: '#E5E7EB',
+  },
+  webView: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#0F172A',
   },
   nativeFallback: {
     ...StyleSheet.absoluteFillObject,
