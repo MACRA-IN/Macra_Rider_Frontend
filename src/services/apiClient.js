@@ -74,18 +74,23 @@ export const ensureAuthToken = async () => {
   if (typeof window !== 'undefined') {
     if (devLoginPromise) return devLoginPromise;
     devLoginPromise = (async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2000);
       try {
         const response = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ phoneNumber: '9876543210', otp: '482916' }),
+          signal: controller.signal,
         });
+        clearTimeout(timer);
         const data = await response.json();
         if (data?.data?.tokens?.accessToken) {
           setAuthToken(data.data.tokens.accessToken);
           return data.data.tokens.accessToken;
         }
       } catch (e) {
+        clearTimeout(timer);
         // Backend offline or unreachable
       } finally {
         devLoginPromise = null;
@@ -111,22 +116,33 @@ async function request(endpoint, options = {}) {
     ...options.headers,
   };
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-  });
+  const timeoutMs = options.timeout || 2500;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  const json = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const errorMsg = json.message || json.error?.message || `Request failed with status ${response.status}`;
-    const err = new Error(errorMsg);
-    err.status = response.status;
-    err.code = json.error?.code;
-    err.details = json.error?.details;
+  try {
+    const response = await fetch(url, {
+      ...options,
+      headers,
+      signal: options.signal || controller.signal,
+    });
+    clearTimeout(timer);
+
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errorMsg = json.message || json.error?.message || `Request failed with status ${response.status}`;
+      const err = new Error(errorMsg);
+      err.status = response.status;
+      err.code = json.error?.code;
+      err.details = json.error?.details;
+      throw err;
+    }
+
+    return json.data;
+  } catch (err) {
+    clearTimeout(timer);
     throw err;
   }
-
-  return json.data;
 }
 
 export const ApiClient = {

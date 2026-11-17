@@ -36,9 +36,12 @@ export function AuthProvider({ children }) {
     setCountryCode(code);
 
     try {
-      await ApiClient.auth.requestOtp(cleanDigits);
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Network timeout')), 1500)
+      );
+      await Promise.race([ApiClient.auth.requestOtp(cleanDigits), timeoutPromise]);
     } catch {
-      // Graceful fallback for offline demo
+      // Graceful instant fallback for offline demo
     }
 
     return { success: true };
@@ -47,9 +50,15 @@ export function AuthProvider({ children }) {
   const verifyOtp = async (enteredOtp) => {
     const cleanOtp = (enteredOtp || '').replace(/\D/g, '');
 
-    // Try backend verification first
+    // Try backend verification with a fast 2s timeout
     try {
-      const data = await ApiClient.auth.verifyOtp(phoneNumber, cleanOtp);
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Network timeout')), 2000)
+      );
+      const data = await Promise.race([
+        ApiClient.auth.verifyOtp(phoneNumber, cleanOtp),
+        timeoutPromise,
+      ]);
       if (data && data.tokens?.accessToken) {
         setIsAuthenticated(true);
         setHasSeenSplash(true);
@@ -57,7 +66,7 @@ export function AuthProvider({ children }) {
         return { success: true };
       }
     } catch {
-      // Fallback to local demo check
+      // Fallback to local demo check immediately
     }
 
     // Allow Figma's demo code 482916, or 123456, or 638204
