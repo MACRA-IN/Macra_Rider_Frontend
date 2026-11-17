@@ -81,7 +81,7 @@ if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.addE
   window.addEventListener('offline', () => {
     checkNetwork();
   });
-  if (navigator.connection) {
+  if (typeof navigator !== 'undefined' && navigator.connection && typeof navigator.connection.addEventListener === 'function') {
     navigator.connection.addEventListener('change', () => {
       checkNetwork();
     });

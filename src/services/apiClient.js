@@ -4,6 +4,7 @@
  * Default Base URL: http://localhost:5000/api/v1 (or Android emulator http://10.0.2.2:5000/api/v1)
  */
 
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 const getBaseUrl = () => {
@@ -11,6 +12,16 @@ const getBaseUrl = () => {
     return process.env.EXPO_PUBLIC_API_URL;
   }
   const port = (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_PORT) || '3000';
+
+  // Automatically extract host laptop IP when running in Expo Go on a mobile phone
+  const hostUri = Constants.expoConfig?.hostUri || Constants.manifest2?.extra?.expoClient?.hostUri;
+  if (hostUri) {
+    const ip = hostUri.split(':')[0];
+    if (ip && ip !== 'localhost' && ip !== '127.0.0.1') {
+      return `http://${ip}:${port}/api/v1`;
+    }
+  }
+
   if (Platform.OS === 'android') {
     return `http://10.0.2.2:${port}/api/v1`;
   }

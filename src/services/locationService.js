@@ -1,7 +1,7 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
-import { ApiClient } from './apiClient';
+import { ApiClient, API_BASE_URL } from './apiClient';
 
 export const BACKGROUND_LOCATION_TASK = 'MACRA_RIDER_BACKGROUND_LOCATION';
 
@@ -665,9 +665,9 @@ export const LocationService = {
     try {
       let backendRes;
       try {
-        backendRes = await fetch(`http://localhost:3000/api/v1/maps/reverse-geocode?lat=${lat}&lng=${lng}`);
+        backendRes = await fetch(`${API_BASE_URL}/maps/reverse-geocode?lat=${lat}&lng=${lng}`);
       } catch {
-        backendRes = await fetch(`http://localhost:5000/api/v1/maps/reverse-geocode?lat=${lat}&lng=${lng}`);
+        // fallback
       }
       if (backendRes && backendRes.ok) {
         const json = await backendRes.json();
