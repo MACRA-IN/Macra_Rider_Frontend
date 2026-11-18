@@ -8,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import { Button, ResponsiveContainer } from '@/components/ui';
 import { Palette } from '@/constants/colors';
@@ -187,24 +188,49 @@ function ScooterSvg() {
     );
   }
 
+  // Native mobile (Android / iOS): Pixel-perfect vector pink Macra delivery bike matching web
   return (
-    <View style={scooterFallbackStyles.nativeBox}>
-      <Text style={scooterFallbackStyles.emoji}>🛵</Text>
-    </View>
+    <Svg
+      width={250}
+      height={170}
+      viewBox="0 0 250 170"
+      fill="none">
+      {/* Rider Helmet */}
+      <Circle cx="118" cy="46" r="16" fill="#FF2B85" />
+      {/* Face & Ear */}
+      <Circle cx="120" cy="52" r="9" fill="#D3A78C" />
+      <Path d="M106 44h22a14 14 0 0 1 14 14v2h-36z" fill="#E61A72" />
+
+      {/* Rider Torso & Arms */}
+      <Path d="M104 62l22-2 36 28-9 8-32-20-8 26-16-4 7-36z" fill="#FF2B85" />
+      {/* Rider Legs */}
+      <Path d="M110 98l18 26 22 2v8h-30l-16-30 6-6z" fill="#17191C" />
+
+      {/* Scooter Handlebar */}
+      <Rect x="148" y="78" width="30" height="5" rx="2" fill="#17191C" />
+
+      {/* Macra Thermal Delivery Bag on back */}
+      <Rect x="22" y="66" width="50" height="48" rx="8" fill="#FF2B85" />
+      {/* "M" Monogram on Bag */}
+      <Path d="M37 98V80l10 11 10-11v18" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+
+      {/* Scooter Body / Chassis */}
+      <Path d="M46 112c0-14 14-24 30-24l30 2 24 16 38-34 18 36-14 36h-84c-18 0-42-12-42-32z" fill="#FF2B85" />
+      {/* Scooter Front Shield */}
+      <Path d="M168 84l22 42h-18l-18-42z" fill="#E61A72" />
+
+      {/* Rear Wheel */}
+      <Circle cx="52" cy="138" r="20" fill="#17191C" />
+      <Circle cx="52" cy="138" r="11" fill="#FFFFFF" />
+      <Circle cx="52" cy="138" r="4" fill="#FF2B85" />
+
+      {/* Front Wheel */}
+      <Circle cx="198" cy="138" r="20" fill="#17191C" />
+      <Circle cx="198" cy="138" r="11" fill="#FFFFFF" />
+      <Circle cx="198" cy="138" r="4" fill="#FF2B85" />
+    </Svg>
   );
 }
-
-const scooterFallbackStyles = StyleSheet.create({
-  nativeBox: {
-    width: 250,
-    height: 170,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emoji: {
-    fontSize: 90,
-  },
-});
 
 const styles = StyleSheet.create({
   container: {
