@@ -80,6 +80,8 @@ export function MapView({
   const iframeModalRef = useRef(null);
   const webviewRef = useRef(null);
   const webviewModalRef = useRef(null);
+  const initialOriginRef = useRef(null);
+  const hasLockedFirstGpsRef = useRef(false);
 
   const postToMap = (msg) => {
     try {
@@ -180,8 +182,29 @@ export function MapView({
     postToMap({ type: 'SWITCH_LAYER', mapType: next });
   };
 
-  // Real-time position synchronization with interactive map
+  // Stable initial origin ref so the HTML string and WebView do not re-mount on every GPS tick
+  if (!initialOriginRef.current && resolvedCurrentLocationCoords?.latitude) {
+    initialOriginRef.current = {
+      latitude: resolvedCurrentLocationCoords.latitude,
+      longitude: resolvedCurrentLocationCoords.longitude,
+    };
+  }
+
+  // Real-time position synchronization with interactive map via message passing (60fps smooth marker update)
   useEffect(() => {
+    if (resolvedCurrentLocationCoords?.latitude && resolvedCurrentLocationCoords?.longitude) {
+      const isFirst = !hasLockedFirstGpsRef.current;
+      hasLockedFirstGpsRef.current = true;
+      postToMap({
+        type: 'UPDATE_COORDS',
+        latitude: resolvedCurrentLocationCoords.latitude,
+        longitude: resolvedCurrentLocationCoords.longitude,
+        isFirstLock: isFirst,
+      });
+    }
+  }, [resolvedCurrentLocationCoords?.latitude, resolvedCurrentLocationCoords?.longitude]);
+
+  const sendCurrentCoords = () => {
     if (resolvedCurrentLocationCoords?.latitude && resolvedCurrentLocationCoords?.longitude) {
       postToMap({
         type: 'UPDATE_COORDS',
@@ -189,7 +212,7 @@ export function MapView({
         longitude: resolvedCurrentLocationCoords.longitude,
       });
     }
-  }, [resolvedCurrentLocationCoords?.latitude, resolvedCurrentLocationCoords?.longitude]);
+  };
 
   // Google Maps embed URL: Explicitly connects Current Location (saddr) to Destination (daddr)
   const googleMapsEmbedUrl = useMemo(() => {
@@ -205,8 +228,8 @@ export function MapView({
 
   // High-performance 60fps pan/drag/zoom Leaflet interactive navigation map HTML
   const interactiveMapHtml = useMemo(() => {
-    const originLat = resolvedCurrentLocationCoords?.latitude || 17.4378;
-    const originLng = resolvedCurrentLocationCoords?.longitude || 78.4482;
+    const originLat = initialOriginRef.current?.latitude || resolvedCurrentLocationCoords?.latitude || 17.4378;
+    const originLng = initialOriginRef.current?.longitude || resolvedCurrentLocationCoords?.longitude || 78.4482;
     const destLat = targetCoords?.latitude || 17.4428;
     const destLng = targetCoords?.longitude || 78.4586;
     const destName = (destination || 'Green Table Kitchen').replace(/"/g, '\\"');
@@ -407,9 +430,12 @@ export function MapView({
       }).addTo(map);
     }
 
-    window.updateRiderPosition = function(newLat, newLng) {
+    window.updateRiderPosition = function(newLat, newLng, isFirstLock) {
       if (!newLat || !newLng) return;
       riderMarker.setLatLng([newLat, newLng]);
+      if (isFirstLock && map) {
+        map.panTo([newLat, newLng], { animate: true });
+      }
     };
 
     window.recenterMap = function() {
@@ -435,7 +461,7 @@ export function MapView({
       }
       if (!data) return;
       if (data.type === 'UPDATE_COORDS') {
-        window.updateRiderPosition(data.latitude, data.longitude);
+        window.updateRiderPosition(data.latitude, data.longitude, data.isFirstLock);
       } else if (data.type === 'RECENTER') {
         window.recenterMap();
       } else if (data.type === 'SWITCH_LAYER') {
@@ -454,12 +480,9 @@ export function MapView({
 </body>
 </html>`;
   }, [
-    resolvedCurrentLocationCoords?.latitude,
-    resolvedCurrentLocationCoords?.longitude,
     targetCoords?.latitude,
     targetCoords?.longitude,
     destination,
-    currentMapType,
   ]);
 
   const displayDistrict = (suburb || district || city || 'LIVE GPS').toUpperCase();
@@ -474,6 +497,7 @@ export function MapView({
           <iframe
             ref={iframeRef}
             srcDoc={interactiveMapHtml}
+            onLoad={sendCurrentCoords}
             style={{
               position: 'absolute',
               top: 0,
@@ -496,12 +520,13 @@ export function MapView({
             style={styles.webView}
             javaScriptEnabled={true}
             domStorageEnabled={true}
-            startInLoadingState={true}
+            startInLoadingState={false}
             scalesPageToFit={true}
             mixedContentMode="always"
             allowsInlineMediaPlayback={true}
             nestedScrollEnabled={true}
             scrollEnabled={true}
+            onLoadEnd={sendCurrentCoords}
           />
         </View>
       ) : (
@@ -626,6 +651,7 @@ export function MapView({
               <iframe
                 ref={iframeModalRef}
                 srcDoc={interactiveMapHtml}
+                onLoad={sendCurrentCoords}
                 style={{
                   position: 'absolute',
                   top: 0,
@@ -648,12 +674,13 @@ export function MapView({
                 style={styles.webView}
                 javaScriptEnabled={true}
                 domStorageEnabled={true}
-                startInLoadingState={true}
+                startInLoadingState={false}
                 scalesPageToFit={true}
                 mixedContentMode="always"
                 allowsInlineMediaPlayback={true}
                 nestedScrollEnabled={true}
                 scrollEnabled={true}
+                onLoadEnd={sendCurrentCoords}
               />
             </View>
           ) : (

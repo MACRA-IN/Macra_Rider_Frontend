@@ -95,19 +95,6 @@ export function MiniMapView({
               {syncTelemetry?.statusLabel || (isLive ? `±${accuracy || 5}m HIGH ACCURACY` : 'CONNECTING GPS...')}
             </Text>
           </View>
-
-          <Pressable
-            onPress={() => {
-              if (onPressExpand) onPressExpand();
-              setIsMaximized(true);
-            }}
-            hitSlop={8}
-            style={({ pressed }) => [styles.maximizeBtn, pressed && styles.maximizeBtnPressed]}
-            accessibilityRole="button"
-            accessibilityLabel="Maximize map view">
-            <Text style={styles.maximizeBtnIcon}>⛶</Text>
-            <Text style={styles.maximizeBtnText}>Maximize</Text>
-          </Pressable>
         </View>
       </View>
 
@@ -124,7 +111,10 @@ export function MiniMapView({
         showMaximizeFab={true}
         isMaximized={isMaximized}
         onCloseMaximize={() => setIsMaximized(false)}
-        onToggleMaximize={() => setIsMaximized((prev) => !prev)}
+        onToggleMaximize={() => {
+          if (onPressExpand) onPressExpand();
+          setIsMaximized((prev) => !prev);
+        }}
       />
 
       {/* Real-time Current Location to Destination Summary Footer */}
@@ -238,33 +228,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  maximizeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: Radius.sm,
-    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.08)',
-  },
-  maximizeBtnPressed: {
-    backgroundColor: '#F1F5F9',
-    transform: [{ scale: 0.96 }],
-  },
-  maximizeBtnIcon: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#0F172A',
-  },
-  maximizeBtnText: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    color: '#0F172A',
-    letterSpacing: 0.2,
   },
   footer: {
     padding: Spacing.md,
