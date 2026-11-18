@@ -133,7 +133,15 @@ export default function NotificationsScreen() {
                 <View style={styles.notifTopRow}>
                   <View style={styles.iconTagRow}>
                     <Icon
-                      name={item.category === 'assignment' ? 'package' : 'bell'}
+                      name={
+                        item.category === 'assignment'
+                          ? 'package'
+                          : item.category === 'customer_message'
+                          ? 'phone'
+                          : item.category === 'delivery_handover'
+                          ? 'check-circle'
+                          : 'bell'
+                      }
                       size={16}
                       color={Palette.primary}
                     />

@@ -25,6 +25,7 @@ import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { ChatService } from '@/services/chatService';
+import { NotificationService } from '@/services/notificationService';
 
 export default function ChatScreen() {
   const router = useRouter();
@@ -88,6 +89,30 @@ export default function ChatScreen() {
     setTimeout(() => {
       flatListRef.current?.scrollToEnd({ animated: true });
     }, 100);
+
+    // Simulate incoming customer message reply and customer message notification
+    setTimeout(async () => {
+      const replyText = 'Got it! I will be waiting at the entrance.';
+      const customerMsg = {
+        id: `msg-${Date.now()}`,
+        sender: 'customer',
+        text: replyText,
+        timestamp: 'Just now',
+        status: 'received',
+      };
+      if (activeConv?.messages) {
+        activeConv.messages.push(customerMsg);
+        setConversations([...updated]);
+        NotificationService.notifyCustomerMessage(
+          activeConv.recipientName,
+          replyText,
+          activeConv.orderNumber
+        ).catch(() => {});
+        setTimeout(() => {
+          flatListRef.current?.scrollToEnd({ animated: true });
+        }, 100);
+      }
+    }, 3500);
   };
 
   const handleCall = () => {

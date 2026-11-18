@@ -4,7 +4,7 @@ const initialNotifications = [
   {
     id: 'notif-1',
     category: 'assignment',
-    title: 'New Assignment A-072 Offered',
+    title: '⚡ New Batch Assigned: A-072',
     message: '2 orders from Green Table Kitchen ready for pickup by 12:35 PM.',
     timestamp: '12:24 PM',
     read: false,
@@ -12,20 +12,21 @@ const initialNotifications = [
   },
   {
     id: 'notif-2',
-    category: 'pickup_reminder',
-    title: 'Pickup Window Reminder',
-    message: 'Collect both #MR-1042 and #MR-1043 from Begumpet Metro Station.',
-    timestamp: '12:30 PM',
+    category: 'customer_message',
+    title: '💬 Message from Ananya Sharma',
+    message: 'Please leave the order with security guard at gate 2.',
+    timestamp: '12:38 PM',
     read: false,
     assignmentId: 'A-072',
   },
   {
     id: 'notif-3',
-    category: 'announcement',
-    title: 'Begumpet Peak Surge',
-    message: '₹40 extra payout active on completed batches in Begumpet zone.',
-    timestamp: '11:45 AM',
+    category: 'delivery_handover',
+    title: '✅ Handover & Delivery Completed',
+    message: 'Order #MR-1042 verified and handed over. ₹65 payout credited.',
+    timestamp: '12:45 PM',
     read: true,
+    assignmentId: 'A-072',
   },
 ];
 

@@ -27,6 +27,14 @@ if (Platform.OS !== 'web') {
   }
 }
 
+export const ALLOWED_NOTIFICATION_TYPES = {
+  ASSIGNMENT: 'assignment',
+  CUSTOMER_MESSAGE: 'customer_message',
+  DELIVERY_HANDOVER: 'delivery_handover',
+};
+
+const ALLOWED_TYPES = new Set(Object.values(ALLOWED_NOTIFICATION_TYPES));
+
 let pushToken = null;
 const notificationListeners = new Set();
 
@@ -151,9 +159,20 @@ export const NotificationService = {
   },
 
   /**
-   * Send cross-platform notifications (Web Notification API on web, expo-notifications on native)
+   * Send cross-platform notifications.
+   * Only the 3 designated rider notification types are allowed:
+   * 1. assignment (Order Assignment)
+   * 2. customer_message (Customer Messages)
+   * 3. delivery_handover (Handover & Delivery Confirmation)
+   * All other miscellaneous notifications are temporarily suppressed.
    */
-  async sendNotification({ title, body, data = {}, channelId = 'macra-dispatch' }) {
+  async sendNotification({ title, body, data = {}, type, channelId = 'macra-dispatch' }) {
+    const resolvedType = type || data?.type;
+    if (!resolvedType || !ALLOWED_TYPES.has(resolvedType)) {
+      // Temporarily suppressed as requested: only 3 notifications permitted
+      return false;
+    }
+
     try {
       if (Platform.OS === 'web') {
         if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
@@ -186,43 +205,46 @@ export const NotificationService = {
   },
 
   /**
-   * Pre-configured notification shortcuts
+   * ── ONLY THE 3 ALLOWED RIDER NOTIFICATIONS ────────────────────────────────
    */
+
+  /** 1. Assignment of order */
   async notifyNewAssignment(assignmentNumber = 'A-072', kitchenName = 'Green Table Kitchen') {
     return this.sendNotification({
+      type: ALLOWED_NOTIFICATION_TYPES.ASSIGNMENT,
       title: `⚡ New Batch Assigned: ${assignmentNumber}`,
       body: `2 orders ready at ${kitchenName} (Begumpet Metro). Tap to review.`,
-      data: { type: 'assignment', assignmentNumber },
+      data: { type: ALLOWED_NOTIFICATION_TYPES.ASSIGNMENT, assignmentNumber },
       channelId: 'macra-dispatch',
     });
   },
 
-  async notifyKitchenArrival(kitchenName = 'Green Table Kitchen') {
+  /** 2. Customer message notification */
+  async notifyCustomerMessage(customerName = 'Customer', message = 'New message received', orderNumber = '') {
     return this.sendNotification({
-      title: `📍 Arrived at ${kitchenName}`,
-      body: 'Near Begumpet Metro Station. Proceed to counter for pickup.',
-      data: { type: 'arrival' },
+      type: ALLOWED_NOTIFICATION_TYPES.CUSTOMER_MESSAGE,
+      title: `💬 Message from ${customerName}`,
+      body: orderNumber ? `${message} · Order ${orderNumber}` : message,
+      data: { type: ALLOWED_NOTIFICATION_TYPES.CUSTOMER_MESSAGE, customerName, orderNumber },
+      channelId: 'macra-chat',
+    });
+  },
+
+  /** 3. Handover and delivery notification */
+  async notifyDeliveryHandover(orderNumber = '#MR-1042', customerName = 'Customer') {
+    return this.sendNotification({
+      type: ALLOWED_NOTIFICATION_TYPES.DELIVERY_HANDOVER,
+      title: `✅ Handover & Delivery Completed`,
+      body: `Order ${orderNumber} verified and delivered to ${customerName}. Payout credited.`,
+      data: { type: ALLOWED_NOTIFICATION_TYPES.DELIVERY_HANDOVER, orderNumber, customerName },
       channelId: 'macra-dispatch',
     });
   },
 
-  async notifyCustomerArrival(customerName = 'Customer', address = '') {
-    return this.sendNotification({
-      title: `📍 Approaching Doorstep: ${customerName}`,
-      body: `Delivery stop at ${address}. Ring the doorbell.`,
-      data: { type: 'doorstep' },
-      channelId: 'macra-dispatch',
-    });
-  },
-
-  async notifyDoorstepArrival(customerName = 'Customer', orderNumber = '') {
-    return this.sendNotification({
-      title: `📍 Arrived at Doorstep: ${customerName}`,
-      body: `Delivery for ${orderNumber} is ready for doorstep handover.`,
-      data: { type: 'doorstep', orderNumber },
-      channelId: 'macra-dispatch',
-    });
-  },
+  // Other notifications are temporarily disabled as of now:
+  async notifyKitchenArrival() { return false; },
+  async notifyCustomerArrival() { return false; },
+  async notifyDoorstepArrival() { return false; },
 
   getPushToken() {
     return pushToken;

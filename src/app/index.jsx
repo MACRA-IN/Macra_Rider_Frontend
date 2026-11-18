@@ -101,14 +101,6 @@ export default function DashboardScreen() {
     setIsOnline(val);
     setStatusToast(val ? 'You’re online · Ready for assignments' : 'You’re offline · Shift paused');
     setTimeout(() => setStatusToast(''), 2500);
-
-    NotificationService.sendNotification({
-      title: val ? '🟢 Shift Online' : '⏸️ Shift Paused',
-      body: val
-        ? `Real-time GPS tracking active. Ready for ${kitchenToUse?.location || 'dispatch'} assignments.`
-        : 'Shift paused. Location updates set to standby.',
-      data: { isOnline: val },
-    }).catch(() => {});
   };
 
   const handleOpenKitchenLocation = () => {

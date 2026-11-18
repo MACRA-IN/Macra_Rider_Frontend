@@ -86,11 +86,6 @@ export default function KitchenPickupScreen() {
     setSubmitting(false);
 
     if (result.success) {
-      NotificationService.sendNotification({
-        title: '🛵 Orders Picked Up · En Route',
-        body: `Collected from ${kitchenToUse?.name || 'Kitchen'}. Heading to customer stops.`,
-      }).catch(() => {});
-
       // Find the first picked order
       const firstPicked = result.assignment.orders.find((o) => o.bagChecked);
       router.replace({
@@ -228,10 +223,6 @@ export default function KitchenPickupScreen() {
                   try {
                     await OrdersService.markArrivedAtKitchen(assignment.id);
                   } catch (e) {}
-                  NotificationService.sendNotification({
-                    title: '📍 Arrived at Kitchen Counter',
-                    body: `At ${assignment.kitchen.name}. Collect ready orders before departing.`,
-                  }).catch(() => {});
                   setHasArrived(true);
                 }}
                 fullWidth

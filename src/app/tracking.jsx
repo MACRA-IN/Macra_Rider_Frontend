@@ -89,10 +89,10 @@ export default function TrackingScreen() {
       setShowHandoverModal(false);
       setAssignment(result.assignment);
 
-      NotificationService.sendNotification({
-        title: '✅ Delivery Verified & Handed Over',
-        body: `Order ${activeOrd.orderNumber} delivered to ${activeOrd.customer.name}. Payout credited.`,
-      }).catch(() => {});
+      NotificationService.notifyDeliveryHandover(
+        activeOrd.orderNumber,
+        activeOrd.customer.name
+      ).catch(() => {});
 
       // Trigger delivery success state
       setSuccessCelebration({
@@ -296,10 +296,6 @@ export default function TrackingScreen() {
                 leftIcon={<Icon name="check-circle" size={18} color={Palette.white} />}
                 onPress={() => {
                   OrdersService.setArrivedAtDoorstep(assignment.id, selectedOrder.id).catch(() => {});
-                  NotificationService.notifyDoorstepArrival(
-                    selectedOrder.customer.name,
-                    selectedOrder.orderNumber
-                  ).catch(() => {});
                   setShowHandoverModal(true);
                 }}
               />
