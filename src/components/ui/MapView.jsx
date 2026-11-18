@@ -47,6 +47,7 @@ export function MapView({
   showCallout = true,
   showRecenterFab = true,
   showMaximizeFab = true,
+  showZonesFab = true,
   isMaximized: controlledIsMaximized,
   onCloseMaximize,
   onToggleMaximize,
@@ -74,6 +75,7 @@ export function MapView({
 
   const [recenterPulse, setRecenterPulse] = useState(false);
   const [currentMapType, setCurrentMapType] = useState(mapType);
+  const [showZones, setShowZones] = useState(true);
   const [internalIsMaximized, setInternalIsMaximized] = useState(false);
   const isMaximized = controlledIsMaximized !== undefined ? controlledIsMaximized : internalIsMaximized;
   const iframeRef = useRef(null);
@@ -180,6 +182,14 @@ export function MapView({
     const next = currentMapType === 'satellite' ? 'roadmap' : 'satellite';
     setCurrentMapType(next);
     postToMap({ type: 'SWITCH_LAYER', mapType: next });
+  };
+
+  const handleToggleZones = () => {
+    setShowZones((prev) => {
+      const next = !prev;
+      postToMap({ type: 'TOGGLE_ZONES', visible: next });
+      return next;
+    });
   };
 
   // Stable initial origin ref so the HTML string and WebView do not re-mount on every GPS tick
@@ -332,6 +342,65 @@ export function MapView({
     .leaflet-control-attribution {
       display: none !important;
     }
+    .zone-badge-marker {
+      background: transparent !important;
+      border: none !important;
+    }
+    .zone-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(4px);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+      white-space: nowrap;
+      pointer-events: auto;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .zone-pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+    .zone-pill-name {
+      color: #FFFFFF;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+    }
+    .zone-pill-tag {
+      font-size: 8.5px;
+      font-weight: 700;
+      padding: 1px 4px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+    .zone-popup-card {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 4px;
+      min-width: 160px;
+    }
+    .zone-popup-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: #0F172A;
+      margin-bottom: 2px;
+    }
+    .zone-popup-desc {
+      font-size: 11px;
+      color: #64748B;
+      font-weight: 500;
+      margin-bottom: 6px;
+    }
+    .zone-popup-chip {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
   </style>
 </head>
 <body>
@@ -430,9 +499,144 @@ export function MapView({
       }).addTo(map);
     }
 
+    // ── Delivery Service Zones & Operational Geofences ──────────────────────
+    const zonesLayerGroup = L.layerGroup();
+
+    // 1. Dynamic Geofence around active rider position (3.0 km service radius)
+    const dynamicGeofence = L.circle([originLat, originLng], {
+      radius: 3000,
+      color: '#FF2B85',
+      weight: 1.5,
+      dashArray: '5, 7',
+      fillColor: '#FF2B85',
+      fillOpacity: 0.05,
+    });
+    dynamicGeofence.bindPopup(
+      '<div class="zone-popup-card">' +
+      '<div class="zone-popup-title">Active Service Geofence</div>' +
+      '<div class="zone-popup-desc">3.0 km active dispatch perimeter centered on your position.</div>' +
+      '<span class="zone-popup-chip" style="background:#FFE4F1;color:#FF2B85;">In Geofence</span>' +
+      '</div>'
+    );
+    zonesLayerGroup.addLayer(dynamicGeofence);
+
+    // 2. Official Operational Delivery Zones (Hyderabad Delivery Hubs)
+    const operationalZones = [
+      {
+        id: 'begumpet',
+        name: 'Begumpet Zone',
+        status: 'Active Duty',
+        demand: 'High Demand · 1.2x Boost',
+        color: '#FF2B85',
+        center: [17.4410, 78.4590],
+        polygon: [
+          [17.4520, 78.4500],
+          [17.4530, 78.4690],
+          [17.4440, 78.4740],
+          [17.4300, 78.4690],
+          [17.4290, 78.4530],
+          [17.4390, 78.4470]
+        ]
+      },
+      {
+        id: 'ameerpet',
+        name: 'Ameerpet Hub',
+        status: 'Operational',
+        demand: 'Standard Demand',
+        color: '#8B5CF6',
+        center: [17.4375, 78.4410],
+        polygon: [
+          [17.4450, 78.4330],
+          [17.4460, 78.4490],
+          [17.4320, 78.4480],
+          [17.4310, 78.4350],
+          [17.4380, 78.4300]
+        ]
+      },
+      {
+        id: 'somajiguda',
+        name: 'Somajiguda Zone',
+        status: 'Surge Zone',
+        demand: 'High Volume · 1.4x Boost',
+        color: '#0284C7',
+        center: [17.4245, 78.4570],
+        polygon: [
+          [17.4300, 78.4520],
+          [17.4290, 78.4690],
+          [17.4180, 78.4650],
+          [17.4170, 78.4500],
+          [17.4240, 78.4470]
+        ]
+      },
+      {
+        id: 'banjara',
+        name: 'Banjara Hills',
+        status: 'Priority Hub',
+        demand: 'Premium Orders',
+        color: '#F59E0B',
+        center: [17.4255, 78.4380],
+        polygon: [
+          [17.4320, 78.4350],
+          [17.4310, 78.4480],
+          [17.4190, 78.4450],
+          [17.4180, 78.4320],
+          [17.4250, 78.4290]
+        ]
+      }
+    ];
+
+    operationalZones.forEach(function(zone) {
+      const poly = L.polygon(zone.polygon, {
+        color: zone.color,
+        weight: 2,
+        dashArray: '6, 6',
+        fillColor: zone.color,
+        fillOpacity: 0.09
+      });
+
+      const popupHtml = '<div class="zone-popup-card">' +
+        '<div class="zone-popup-title">' + zone.name + '</div>' +
+        '<div class="zone-popup-desc">Macra Delivery Perimeter · ' + zone.demand + '</div>' +
+        '<span class="zone-popup-chip" style="background:' + zone.color + '22;color:' + zone.color + ';">' + zone.status + '</span>' +
+        '</div>';
+      poly.bindPopup(popupHtml);
+
+      const labelHtml = '<div class="zone-pill">' +
+        '<span class="zone-pill-dot" style="background:' + zone.color + ';"></span>' +
+        '<span class="zone-pill-name">' + zone.name + '</span>' +
+        '<span class="zone-pill-tag" style="background:' + zone.color + '33;color:' + zone.color + ';">' + zone.status + '</span>' +
+        '</div>';
+
+      const labelIcon = L.divIcon({
+        className: 'zone-badge-marker',
+        html: labelHtml,
+        iconSize: [120, 24],
+        iconAnchor: [60, 12]
+      });
+
+      const labelMarker = L.marker(zone.center, { icon: labelIcon, interactive: true });
+      labelMarker.bindPopup(popupHtml);
+
+      zonesLayerGroup.addLayer(poly);
+      zonesLayerGroup.addLayer(labelMarker);
+    });
+
+    zonesLayerGroup.addTo(map);
+
+    window.toggleZones = function(visible) {
+      if (visible) {
+        if (!map.hasLayer(zonesLayerGroup)) map.addLayer(zonesLayerGroup);
+      } else {
+        if (map.hasLayer(zonesLayerGroup)) map.removeLayer(zonesLayerGroup);
+      }
+    };
+
     window.updateRiderPosition = function(newLat, newLng, isFirstLock) {
       if (!newLat || !newLng) return;
       riderMarker.setLatLng([newLat, newLng]);
+      if (dynamicGeofence) {
+        dynamicGeofence.setLatLng([newLat, newLng]);
+      }
       if (isFirstLock && map) {
         map.panTo([newLat, newLng], { animate: true });
       }
@@ -466,6 +670,8 @@ export function MapView({
         window.recenterMap();
       } else if (data.type === 'SWITCH_LAYER') {
         window.switchLayer(data.mapType);
+      } else if (data.type === 'TOGGLE_ZONES') {
+        window.toggleZones(data.visible);
       }
     }
     window.addEventListener('message', function(event) {
@@ -545,6 +751,10 @@ export function MapView({
             <Text style={styles.districtText}>{displayDistrict}</Text>
           </View>
 
+          <View style={styles.zoneActiveBadge}>
+            <Text style={styles.zoneActiveBadgeText}>⬡ {displayDistrict} ZONE</Text>
+          </View>
+
           <View style={styles.telemetryStatusBadge}>
             <View
               style={[
@@ -561,8 +771,23 @@ export function MapView({
         </View>
       )}
 
-      {/* ── TOP RIGHT: Recenter and Maximize Controls ───────────────────── */}
+      {/* ── TOP RIGHT: Recenter, Zones and Maximize Controls ─────────────── */}
       <View style={styles.headerRightActions} pointerEvents="box-none">
+        {showZonesFab && (
+          <Pressable
+            onPress={handleToggleZones}
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.recenterFab,
+              showZones && styles.zoneFabActive,
+              pressed && styles.recenterFabPressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Toggle delivery zones">
+            <Text style={[styles.zoneFabIcon, showZones && styles.zoneFabIconActive]}>⬡</Text>
+          </Pressable>
+        )}
+
         {showMaximizeFab && (
           <Pressable
             onPress={handleToggleMaximize}
@@ -712,6 +937,17 @@ export function MapView({
             </View>
 
             <View style={styles.modalTopRightGroup} pointerEvents="auto">
+              <Pressable
+                onPress={handleToggleZones}
+                hitSlop={8}
+                style={[styles.modalMapTypeBtn, showZones && styles.modalZoneActiveBtn]}
+                accessibilityRole="button"
+                accessibilityLabel="Toggle delivery zones">
+                <Text style={[styles.modalMapTypeText, showZones && styles.modalZoneActiveText]}>
+                  {showZones ? '⬡ Zones: ON' : '⬡ Zones: OFF'}
+                </Text>
+              </Pressable>
+
               <Pressable
                 onPress={handleToggleMapType}
                 hitSlop={8}
@@ -895,6 +1131,23 @@ const styles = StyleSheet.create({
     color: '#334155',
     letterSpacing: 0.3,
   },
+  zoneActiveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: Radius.full,
+    backgroundColor: 'rgba(255, 43, 133, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 43, 133, 0.3)',
+  },
+  zoneActiveBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#FF2B85',
+    letterSpacing: 0.4,
+  },
 
   /* ── TOP RIGHT CONTROLS ────────────────────────────────────────────────── */
   headerRightActions: {
@@ -905,6 +1158,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     zIndex: 12,
+  },
+  zoneFabActive: {
+    backgroundColor: '#FFE4F1',
+    borderColor: '#FF2B85',
+  },
+  zoneFabIcon: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#475569',
+  },
+  zoneFabIconActive: {
+    color: '#FF2B85',
   },
   maximizeFab: {
     width: 28,
@@ -1164,10 +1429,17 @@ const styles = StyleSheet.create({
     borderColor: '#CBD5E1',
     boxShadow: '0 2px 5px rgba(0, 0, 0, 0.15)',
   },
+  modalZoneActiveBtn: {
+    backgroundColor: '#FFE4F1',
+    borderColor: '#FF2B85',
+  },
   modalMapTypeText: {
     fontSize: 11,
     fontWeight: '700',
     color: '#0F172A',
+  },
+  modalZoneActiveText: {
+    color: '#FF2B85',
   },
   modalBottomContainer: {
     position: Platform.OS === 'web' ? 'fixed' : 'absolute',
