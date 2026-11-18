@@ -109,15 +109,19 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: 10,
+    marginVertical: 12,
     position: 'relative',
   },
   hiddenInput: {
     position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     width: '100%',
     height: '100%',
     opacity: 0,
-    zIndex: 2,
+    zIndex: 10,
     ...Platform.select({
       web: {
         cursor: 'pointer',
@@ -126,15 +130,16 @@ const styles = StyleSheet.create({
   },
   boxesRow: {
     flexDirection: 'row',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
     width: '100%',
-    maxWidth: 360,
+    maxWidth: 340,
+    alignSelf: 'center',
   },
   digitBox: {
-    width: 48,
-    height: 56,
+    flex: 1,
+    height: 52,
+    marginHorizontal: 3,
     borderRadius: Radius.md,
     borderWidth: 1.5,
     borderColor: Palette.line,
@@ -158,7 +163,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F5FBF7',
     ...Platform.select({
       web: {
-        boxShadow: '0 0 0 3px rgba(0, 132, 81, 0.12)',
+        boxShadow: '0 0 0 3px rgba(255, 43, 133, 0.12)',
       },
     }),
   },
@@ -168,23 +173,31 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2',
   },
   digitText: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '700',
     color: Palette.ink,
-    includeFontPadding: false,
     textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
+    ...Platform.select({
+      android: {
+        lineHeight: 28,
+      },
+    }),
   },
   cursorBar: {
     width: 2,
-    height: 24,
+    height: 22,
     backgroundColor: Palette.primary,
     borderRadius: 1,
+    alignSelf: 'center',
   },
   placeholderDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
     backgroundColor: '#D1DDD6',
+    alignSelf: 'center',
   },
 });
 

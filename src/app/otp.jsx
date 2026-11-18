@@ -124,7 +124,7 @@ export default function OtpScreen() {
           </View>
         </View>
 
-        <Card variant="flat" padding="lg" style={styles.formCard}>
+        <Card variant="flat" padding="md" style={styles.formCard}>
           <View style={styles.cardHeaderRow}>
             <Text style={[styles.codeLabel, Typography.label]}>Verification code</Text>
             <Pressable onPress={handleAutoFillDemo}>
@@ -240,13 +240,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
     marginBottom: Spacing.md,
   },
   codeLabel: {
     color: Palette.ink,
   },
   otpWrapper: {
-    marginVertical: 6,
+    marginVertical: 8,
+    width: '100%',
   },
   helperRow: {
     flexDirection: 'row',
