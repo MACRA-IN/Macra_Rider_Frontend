@@ -455,91 +455,59 @@ export function MapView({
       }).addTo(map);
     }
 
-    // ── Delivery Service Zones (Subtle & Elegant Shading) ───────────────────
+    // ── Concentric Kitchen Delivery Radius Zones (1km, 2km, 3km) ────────────
     const zonesLayerGroup = L.layerGroup();
 
-    const operationalZones = [
+    // Concentric delivery rings centered on Kitchen Location ([destLat, destLng])
+    const radiusZones = [
       {
-        id: 'begumpet',
-        name: 'Begumpet Zone (Active)',
-        color: '#FF2B85',
+        radius: 3000,
+        label: 'Kitchen Hub · 3 km Outer Delivery Radius',
+        color: '#FF2B85',      // Macra Signature Pink
         fillColor: '#FF2B85',
-        fillOpacity: 0.08,
+        fillOpacity: 0.04,
         weight: 1.8,
-        polygon: [
-          [17.4520, 78.4500],
-          [17.4530, 78.4690],
-          [17.4440, 78.4740],
-          [17.4300, 78.4690],
-          [17.4290, 78.4530],
-          [17.4390, 78.4470]
-        ]
+        dashArray: '6, 8'
       },
       {
-        id: 'ameerpet',
-        name: 'Ameerpet Hub',
-        color: '#8B5CF6',
-        fillColor: '#8B5CF6',
-        fillOpacity: 0.05,
-        weight: 1.2,
-        polygon: [
-          [17.4450, 78.4330],
-          [17.4460, 78.4490],
-          [17.4320, 78.4480],
-          [17.4310, 78.4350],
-          [17.4380, 78.4300]
-        ]
-      },
-      {
-        id: 'somajiguda',
-        name: 'Somajiguda Zone',
-        color: '#0284C7',
+        radius: 2000,
+        label: 'Kitchen Hub · 2 km Standard Delivery Radius',
+        color: '#0284C7',      // Sky Blue
         fillColor: '#0284C7',
-        fillOpacity: 0.05,
-        weight: 1.2,
-        polygon: [
-          [17.4300, 78.4520],
-          [17.4290, 78.4690],
-          [17.4180, 78.4650],
-          [17.4170, 78.4500],
-          [17.4240, 78.4470]
-        ]
+        fillOpacity: 0.06,
+        weight: 1.8,
+        dashArray: '5, 7'
       },
       {
-        id: 'banjara',
-        name: 'Banjara Hills',
-        color: '#F59E0B',
-        fillColor: '#F59E0B',
-        fillOpacity: 0.05,
-        weight: 1.2,
-        polygon: [
-          [17.4320, 78.4350],
-          [17.4310, 78.4480],
-          [17.4190, 78.4450],
-          [17.4180, 78.4320],
-          [17.4250, 78.4290]
-        ]
+        radius: 1000,
+        label: 'Kitchen Hub · 1 km Express Delivery Radius',
+        color: '#10B981',      // Emerald Green
+        fillColor: '#10B981',
+        fillOpacity: 0.09,
+        weight: 2,
+        dashArray: '4, 6'
       }
     ];
 
-    operationalZones.forEach(function(zone) {
-      const poly = L.polygon(zone.polygon, {
+    radiusZones.forEach(function(zone) {
+      const circle = L.circle([destLat, destLng], {
+        radius: zone.radius,
         color: zone.color,
         weight: zone.weight,
-        dashArray: '5, 6',
+        dashArray: zone.dashArray,
         fillColor: zone.fillColor,
         fillOpacity: zone.fillOpacity,
         lineCap: 'round',
         lineJoin: 'round',
       });
 
-      poly.bindTooltip(zone.name, {
+      circle.bindTooltip(zone.label, {
         sticky: true,
-        direction: 'center',
+        direction: 'top',
         className: 'zone-clean-tooltip'
       });
 
-      zonesLayerGroup.addLayer(poly);
+      zonesLayerGroup.addLayer(circle);
     });
 
     zonesLayerGroup.addTo(map);
@@ -666,7 +634,7 @@ export function MapView({
       {!isMini && (
         <View style={styles.topMapHeader} pointerEvents="box-none">
           <View style={styles.districtBadge}>
-            <Text style={styles.districtText}>⬡ {displayDistrict} ZONE</Text>
+            <Text style={styles.districtText}>◎ {displayDistrict} · 1-3KM RADAR</Text>
           </View>
 
           <View style={styles.telemetryStatusBadge}>
@@ -698,7 +666,7 @@ export function MapView({
             ]}
             accessibilityRole="button"
             accessibilityLabel="Toggle delivery zones">
-            <Text style={[styles.zoneFabIcon, showZones && styles.zoneFabIconActive]}>⬡</Text>
+            <Text style={[styles.zoneFabIcon, showZones && styles.zoneFabIconActive]}>◎</Text>
           </Pressable>
         )}
 
@@ -858,7 +826,7 @@ export function MapView({
                 accessibilityRole="button"
                 accessibilityLabel="Toggle delivery zones">
                 <Text style={[styles.modalMapTypeText, showZones && styles.modalZoneActiveText]}>
-                  {showZones ? '⬡ Zones: ON' : '⬡ Zones: OFF'}
+                  {showZones ? '◎ Radar: ON' : '◎ Radar: OFF'}
                 </Text>
               </Pressable>
 
