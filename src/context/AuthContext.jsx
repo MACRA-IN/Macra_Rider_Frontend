@@ -1,18 +1,48 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 
 import { mockRider } from '@/services/mockData';
 import { ApiClient } from '@/services/apiClient';
 
-export const DEMO_OTP = '482916';
+export const DEMO_OTP = '123456';
+const SESSION_STORAGE_KEY = 'macra_rider_auth_session_v1';
+
+const getInitialSession = () => {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const data = window.localStorage.getItem(SESSION_STORAGE_KEY);
+      if (data) {
+        const parsed = JSON.parse(data);
+        if (parsed && parsed.isAuthenticated) {
+          return parsed;
+        }
+      }
+    } catch (e) {}
+  }
+  return null;
+};
 
 const AuthContext = createContext(undefined);
 
 export function AuthProvider({ children }) {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [rider, setRider] = useState(null);
-  const [phoneNumber, setPhoneNumber] = useState('9876543210');
-  const [countryCode, setCountryCode] = useState('+91');
-  const [hasSeenSplash, setHasSeenSplash] = useState(false);
+  const initial = getInitialSession();
+
+  const [isAuthenticated, setIsAuthenticated] = useState(!!initial?.isAuthenticated);
+  const [rider, setRider] = useState(initial?.rider || (initial?.isAuthenticated ? mockRider : null));
+  const [phoneNumber, setPhoneNumber] = useState(initial?.phoneNumber || '');
+  const [countryCode, setCountryCode] = useState(initial?.countryCode || '+91');
+  const [hasSeenSplash, setHasSeenSplash] = useState(!!initial?.hasSeenSplash);
+
+  const saveSession = (authData) => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        if (authData) {
+          window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(authData));
+        } else {
+          window.localStorage.removeItem(SESSION_STORAGE_KEY);
+        }
+      } catch (e) {}
+    }
+  };
 
   const setPhone = (phone, code = '+91') => {
     setPhoneNumber(phone);
@@ -59,26 +89,37 @@ export function AuthProvider({ children }) {
         ApiClient.auth.verifyOtp(phoneNumber, cleanOtp),
         timeoutPromise,
       ]);
-      if (data && data.tokens?.accessToken) {
+      if (data && (data.tokens?.accessToken || data.success)) {
+        const session = {
+          isAuthenticated: true,
+          rider: data.raider || mockRider,
+          phoneNumber,
+          countryCode,
+          hasSeenSplash: true,
+        };
         setIsAuthenticated(true);
         setHasSeenSplash(true);
-        setRider(data.raider || mockRider);
+        setRider(session.rider);
+        saveSession(session);
         return { success: true };
       }
     } catch {
-      // Fallback to local demo check immediately
+      // Fallback to local demo check
     }
 
-    // Allow Figma's demo code 482916, or 123456, or 638204
-    if (
-      cleanOtp === DEMO_OTP ||
-      cleanOtp === '123456' ||
-      cleanOtp === '638204' ||
-      cleanOtp.length === 6
-    ) {
+    // STRICT CHECK: ONLY accept 123456
+    if (cleanOtp === '123456') {
+      const session = {
+        isAuthenticated: true,
+        rider: mockRider,
+        phoneNumber,
+        countryCode,
+        hasSeenSplash: true,
+      };
       setIsAuthenticated(true);
       setHasSeenSplash(true);
       setRider(mockRider);
+      saveSession(session);
       return { success: true };
     }
 
@@ -97,8 +138,11 @@ export function AuthProvider({ children }) {
     setIsAuthenticated(false);
     setRider(null);
     setHasSeenSplash(false);
+    saveSession(null);
     if (typeof window !== 'undefined' && window.sessionStorage) {
-      window.sessionStorage.clear();
+      try {
+        window.sessionStorage.clear();
+      } catch (e) {}
     }
   };
 

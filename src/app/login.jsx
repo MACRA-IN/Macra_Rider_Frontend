@@ -18,7 +18,7 @@ export default function LoginScreen() {
   const router = useRouter();
   const { phoneNumber, setPhone, sendOtp } = useAuth();
 
-  const [inputPhone, setInputPhone] = useState(phoneNumber || '9876543210');
+  const [inputPhone, setInputPhone] = useState(phoneNumber || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 

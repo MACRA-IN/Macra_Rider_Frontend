@@ -56,8 +56,8 @@ function RootNavigator() {
     return <Redirect href="/splash" />;
   }
 
-  // When authenticated, if user is on splash or login, redirect to Home:
-  if (pathname === '/splash' || pathname === '/login') {
+  // When authenticated, if user is on splash or login or otp, redirect to Home:
+  if (pathname === '/splash' || pathname === '/login' || pathname === '/otp') {
     return <Redirect href="/" />;
   }
 
