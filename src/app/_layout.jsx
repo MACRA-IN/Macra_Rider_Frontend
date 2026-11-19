@@ -1,7 +1,7 @@
-import { Redirect, Slot, usePathname, useRouter } from 'expo-router';
+import { Slot, usePathname, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import AppTabs from '@/components/app-tabs';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
@@ -13,7 +13,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 function RootNavigator() {
   const pathname = usePathname();
   const router = useRouter();
-  const { isAuthenticated, hasSeenSplash } = useAuth();
+  const { isAuthenticated } = useAuth();
 
   const isStandaloneScreen =
     pathname === '/splash' ||
@@ -22,8 +22,7 @@ function RootNavigator() {
     pathname === '/notifications' ||
     pathname === '/order-details' ||
     pathname === '/kitchen-pickup' ||
-    pathname === '/chat' ||
-    pathname === '/tracking';
+    pathname === '/chat';
 
   useEffect(() => {
     SplashScreen.hideAsync().catch(() => {});
@@ -63,12 +62,12 @@ function RootNavigator() {
     }
   }, [isAuthenticated, pathname]);
 
-  // While unauthenticated, render slot for splash/login/otp or while redirecting
-  if (!isAuthenticated && pathname !== '/splash' && pathname !== '/login' && pathname !== '/otp') {
-    return <Slot />;
-  }
-
-  return isStandaloneScreen ? <Slot /> : <AppTabs />;
+  return (
+    <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
+      <Slot />
+      {isAuthenticated && !isStandaloneScreen && <AppTabs />}
+    </View>
+  );
 }
 
 export default function RootLayout() {

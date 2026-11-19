@@ -1,9 +1,4 @@
-import {
-  Tabs,
-  TabList,
-  TabTrigger,
-  TabSlot,
-} from 'expo-router/ui';
+import { usePathname, useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,26 +9,39 @@ import { Layout } from '@/constants/layout';
 import { Shadows } from '@/constants/shadows';
 
 export default function AppTabs() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+  const bottomPadding = Math.max(insets.bottom, 10);
+
+  const tabs = [
+    { name: 'Home', path: '/', icon: 'home' },
+    { name: 'Orders', path: '/orders', icon: 'orders' },
+    { name: 'Route', path: '/tracking', icon: 'route' },
+    { name: 'Profile', path: '/profile', icon: 'profile' },
+  ];
+
   return (
-    <Tabs>
-      <TabSlot style={{ height: '100%' }} />
-      <TabList asChild>
-        <CustomTabList>
-          <TabTrigger name="index" href="/" asChild>
-            <TabButton iconName="home">Home</TabButton>
-          </TabTrigger>
-          <TabTrigger name="orders" href="/orders" asChild>
-            <TabButton iconName="orders">Orders</TabButton>
-          </TabTrigger>
-          <TabTrigger name="tracking" href="/tracking" asChild>
-            <TabButton iconName="route">Route</TabButton>
-          </TabTrigger>
-          <TabTrigger name="profile" href="/profile" asChild>
-            <TabButton iconName="profile">Profile</TabButton>
-          </TabTrigger>
-        </CustomTabList>
-      </TabList>
-    </Tabs>
+    <View style={styles.tabBarWrapper}>
+      <View style={[styles.tabBarContainer, { paddingBottom: bottomPadding }]}>
+        {tabs.map((tab) => {
+          const isFocused = tab.path === '/' ? pathname === '/' || pathname === '/index' : pathname === tab.path;
+          return (
+            <TabButton
+              key={tab.path}
+              isFocused={isFocused}
+              iconName={tab.icon}
+              onPress={() => {
+                if (!isFocused) {
+                  router.push(tab.path);
+                }
+              }}>
+              {tab.name}
+            </TabButton>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 

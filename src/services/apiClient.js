@@ -11,7 +11,7 @@ const getBaseUrl = () => {
   if (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL;
   }
-  const port = (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_PORT) || '3000';
+  const port = (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_PORT) || '5000';
 
   // Automatically extract host laptop IP when running in Expo Go on a mobile phone
   const hostUri = Constants.expoConfig?.hostUri || Constants.manifest2?.extra?.expoClient?.hostUri;
