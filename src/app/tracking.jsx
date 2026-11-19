@@ -152,8 +152,8 @@ export default function TrackingScreen() {
       : selectedOrder?.etaMinutes || 6;
 
   const currentOrderZone = useMemo(() => {
-    return selectedOrder ? getOrderZone(selectedOrder, assignment?.kitchen) : null;
-  }, [selectedOrder, assignment]);
+    return selectedOrder ? getOrderZone(selectedOrder, assignment?.kitchen, liveDistance) : null;
+  }, [selectedOrder, assignment, liveDistance]);
 
   if (loading || !assignment || !selectedOrder) {
     return (
@@ -213,6 +213,7 @@ export default function TrackingScreen() {
           distanceKm={liveDistance}
           etaMinutes={liveEta}
           targetCoords={localizedCustomerCoords}
+          hubCoords={assignment?.kitchen?.coordinates}
           highlightZone={currentOrderZone?.zoneNumber}
           height={250}
           mapMode="google"

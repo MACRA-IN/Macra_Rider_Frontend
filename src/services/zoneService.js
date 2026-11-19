@@ -73,13 +73,25 @@ export function calculateDistanceKm(lat1, lon1, lat2, lon2) {
 }
 
 /**
- * Resolve zone information for an order relative to kitchen location
+ * Resolve delivery zone for an order based on customer delivery address
+ * Distance measured from Kitchen Hub to customer delivery location:
+ * - Zone 1: <= 1.0 km (1km Express Radius)
+ * - Zone 2: 1.0 - 2.0 km (2km Standard Radius)
+ * - Zone 3: > 2.0 km (3km Extended Radius)
  */
-export function getOrderZone(order, kitchen = null) {
+export function getOrderZone(order, kitchen = null, customDistance = null) {
   let dist = null;
 
-  // 1. Check direct coordinates if available
-  if (order?.customer?.coordinates && kitchen?.coordinates) {
+  // 1. Explicit delivery distance passed (e.g. live GPS road distance to delivery address)
+  if (typeof customDistance === 'number' && customDistance > 0) {
+    dist = customDistance;
+  }
+  // 2. Order documented delivery distance to customer takes priority
+  else if (typeof order?.distanceKm === 'number' && order.distanceKm > 0) {
+    dist = order.distanceKm;
+  }
+  // 3. Calculate from delivery address coordinates to kitchen hub coordinates
+  else if (order?.customer?.coordinates && kitchen?.coordinates) {
     dist = calculateDistanceKm(
       kitchen.coordinates.latitude,
       kitchen.coordinates.longitude,
@@ -88,15 +100,10 @@ export function getOrderZone(order, kitchen = null) {
     );
   }
 
-  // 2. Fallback to order distanceKm property if valid
-  if ((dist === null || dist === 0) && typeof order?.distanceKm === 'number' && order.distanceKm > 0) {
-    dist = order.distanceKm;
-  }
-
-  // 3. Fallback based on sequence if coordinates are pending
+  // 4. Default fallback: Stop 1 = 1.4 km (Zone 2), Stop 2 = 2.1 km (Zone 3)
   const d = typeof dist === 'number' && dist > 0
     ? dist
-    : (order?.stopSequence === 1 ? 0.8 : 1.5);
+    : (order?.stopSequence === 1 ? 1.4 : 2.1);
 
   if (d <= 1.0) {
     return { ...ZONES.ZONE_1, calculatedDistanceKm: d };

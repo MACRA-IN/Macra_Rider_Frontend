@@ -48,8 +48,8 @@ export const initialAssignments = [
           shortAddress: 'Prakash Nagar, Begumpet',
           instructions: 'Please use the main entrance beside the pharmacy. Ring the bell on arrival.',
           coordinates: {
-            latitude: 17.4425,
-            longitude: 78.4615,
+            latitude: 17.4485,
+            longitude: 78.4665,
           },
         },
         items: [
@@ -80,8 +80,8 @@ export const initialAssignments = [
           shortAddress: 'Mayur Marg, Begumpet',
           instructions: 'Leave at security gate if intercom does not respond.',
           coordinates: {
-            latitude: 17.4452,
-            longitude: 78.4538,
+            latitude: 17.4542,
+            longitude: 78.4505,
           },
         },
         items: [

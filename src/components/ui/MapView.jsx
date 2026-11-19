@@ -39,6 +39,7 @@ export function MapView({
   etaMinutes: defaultEta = 4,
   distanceKm: defaultDistance = 1.2,
   targetCoords,
+  hubCoords = null,
   highlightZone = null,
   height = 240,
   isMini = false,
@@ -197,8 +198,8 @@ export function MapView({
   const resolvedHighlightZone = useMemo(() => {
     if (highlightZone) return Number(highlightZone);
     if (targetCoords?.latitude && targetCoords?.longitude) {
-      const kLat = DEFAULT_BEGUMPET_COORDS.latitude;
-      const kLng = DEFAULT_BEGUMPET_COORDS.longitude;
+      const kLat = hubCoords?.latitude || DEFAULT_BEGUMPET_COORDS.latitude;
+      const kLng = hubCoords?.longitude || DEFAULT_BEGUMPET_COORDS.longitude;
       const R = 6371;
       const dLat = ((targetCoords.latitude - kLat) * Math.PI) / 180;
       const dLon = ((targetCoords.longitude - kLng) * Math.PI) / 180;
@@ -215,7 +216,7 @@ export function MapView({
       return 3;
     }
     return 1;
-  }, [highlightZone, targetCoords]);
+  }, [highlightZone, targetCoords, hubCoords]);
 
   useEffect(() => {
     if (resolvedHighlightZone) {
@@ -273,6 +274,8 @@ export function MapView({
     const originLng = initialOriginRef.current?.longitude || resolvedCurrentLocationCoords?.longitude || 78.4482;
     const destLat = targetCoords?.latitude || 17.4428;
     const destLng = targetCoords?.longitude || 78.4586;
+    const hubLat = hubCoords?.latitude || DEFAULT_BEGUMPET_COORDS.latitude;
+    const hubLng = hubCoords?.longitude || DEFAULT_BEGUMPET_COORDS.longitude;
     const destName = (destination || 'Green Table Kitchen').replace(/"/g, '\\"');
     const isSatellite = currentMapType === 'satellite';
 
@@ -479,12 +482,25 @@ export function MapView({
       }).addTo(map);
     }
 
+    // Kitchen Hub Pin if destination is the customer's delivery location
+    const isDestDifferentFromHub = Math.abs(destLat - hubLat) > 0.0008 || Math.abs(destLng - hubLng) > 0.0008;
+    if (isDestDifferentFromHub) {
+      const hubSvg = '<div style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;background:#10B981;border:2px solid #FFFFFF;border-radius:12px;box-shadow:0 2px 6px rgba(0,0,0,0.35);color:#FFFFFF;font-size:12px;font-weight:bold;">🍳</div>';
+      const hubIcon = L.divIcon({
+        className: 'custom-hub-icon',
+        html: hubSvg,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12]
+      });
+      L.marker([hubLat, hubLng], { icon: hubIcon, zIndexOffset: 850 }).addTo(map).bindTooltip('Kitchen Hub', { permanent: false, direction: 'top', offset: [0, -12] });
+    }
+
     // ── Concentric Kitchen Delivery Radius Zones (1km, 2km, 3km) ────────────
     const zonesLayerGroup = L.layerGroup();
 
     const activeHighlight = ${resolvedHighlightZone || 0};
 
-    // Concentric delivery rings centered on Kitchen Location ([destLat, destLng])
+    // Concentric delivery rings centered on Kitchen Location ([hubLat, hubLng])
     const radiusZones = [
       {
         zoneNumber: 3,
@@ -524,7 +540,7 @@ export function MapView({
     const circleMap = {};
 
     radiusZones.forEach(function(zone) {
-      const circle = L.circle([destLat, destLng], {
+      const circle = L.circle([hubLat, hubLng], {
         radius: zone.radius,
         color: zone.color,
         weight: zone.weight,
@@ -622,6 +638,8 @@ export function MapView({
   }, [
     targetCoords?.latitude,
     targetCoords?.longitude,
+    hubCoords?.latitude,
+    hubCoords?.longitude,
     destination,
     resolvedHighlightZone,
   ]);

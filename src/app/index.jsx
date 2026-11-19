@@ -301,6 +301,7 @@ export default function DashboardScreen() {
           currentLocationName={displayAddress || (suburb && city && suburb.toLowerCase() !== city.toLowerCase() ? `${suburb}, ${city}` : suburb || address || 'Current Location')}
           district={suburb ? suburb.toUpperCase() : 'LOCAL ZONE'}
           targetCoords={kitchenToUse?.coordinates}
+          hubCoords={kitchenToUse?.coordinates}
           highlightZone={activeAssignment?.orders?.[0] ? getOrderZone(activeAssignment.orders[0], kitchenToUse).zoneNumber : null}
           style={styles.miniMapCard}
         />
