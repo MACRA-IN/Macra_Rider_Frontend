@@ -342,20 +342,13 @@ export function MapView({
     .leaflet-control-attribution {
       display: none !important;
     }
-    .zone-clean-tooltip {
-      background: rgba(15, 23, 42, 0.88) !important;
-      border: 1px solid rgba(255, 255, 255, 0.2) !important;
-      border-radius: 8px !important;
-      color: #FFFFFF !important;
-      font-size: 11px !important;
-      font-weight: 700 !important;
-      padding: 4px 10px !important;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3) !important;
-      letter-spacing: 0.3px !important;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    *:focus, *:active {
+      outline: none !important;
+      -webkit-tap-highlight-color: transparent !important;
     }
-    .zone-clean-tooltip:before {
-      display: none !important;
+    path, svg, .leaflet-interactive {
+      outline: none !important;
+      -webkit-tap-highlight-color: transparent !important;
     }
   </style>
 </head>
@@ -499,12 +492,7 @@ export function MapView({
         fillOpacity: zone.fillOpacity,
         lineCap: 'round',
         lineJoin: 'round',
-      });
-
-      circle.bindTooltip(zone.label, {
-        sticky: true,
-        direction: 'top',
-        className: 'zone-clean-tooltip'
+        interactive: false,
       });
 
       zonesLayerGroup.addLayer(circle);
