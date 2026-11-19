@@ -177,7 +177,6 @@ export default function KitchenPickupScreen() {
               distanceKm={liveDistance}
               etaMinutes={liveEta}
               targetCoords={kitchenToUse?.coordinates}
-              hubCoords={kitchenToUse?.coordinates}
               highlightZone={assignment?.orders?.[0] ? getOrderZone(assignment.orders[0], kitchenToUse).zoneNumber : null}
               height={230}
               mapMode="google"

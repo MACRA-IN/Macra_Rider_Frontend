@@ -39,7 +39,6 @@ export function MapView({
   etaMinutes: defaultEta = 4,
   distanceKm: defaultDistance = 1.2,
   targetCoords,
-  hubCoords = null,
   highlightZone = null,
   height = 240,
   isMini = false,
@@ -198,8 +197,8 @@ export function MapView({
   const resolvedHighlightZone = useMemo(() => {
     if (highlightZone) return Number(highlightZone);
     if (targetCoords?.latitude && targetCoords?.longitude) {
-      const kLat = hubCoords?.latitude || DEFAULT_BEGUMPET_COORDS.latitude;
-      const kLng = hubCoords?.longitude || DEFAULT_BEGUMPET_COORDS.longitude;
+      const kLat = DEFAULT_BEGUMPET_COORDS.latitude;
+      const kLng = DEFAULT_BEGUMPET_COORDS.longitude;
       const R = 6371;
       const dLat = ((targetCoords.latitude - kLat) * Math.PI) / 180;
       const dLon = ((targetCoords.longitude - kLng) * Math.PI) / 180;
@@ -216,7 +215,7 @@ export function MapView({
       return 3;
     }
     return 1;
-  }, [highlightZone, targetCoords, hubCoords]);
+  }, [highlightZone, targetCoords]);
 
   useEffect(() => {
     if (resolvedHighlightZone) {
@@ -274,8 +273,6 @@ export function MapView({
     const originLng = initialOriginRef.current?.longitude || resolvedCurrentLocationCoords?.longitude || 78.4482;
     const destLat = targetCoords?.latitude || 17.4428;
     const destLng = targetCoords?.longitude || 78.4586;
-    const hubLat = hubCoords?.latitude || DEFAULT_BEGUMPET_COORDS.latitude;
-    const hubLng = hubCoords?.longitude || DEFAULT_BEGUMPET_COORDS.longitude;
     const destName = (destination || 'Green Table Kitchen').replace(/"/g, '\\"');
     const isSatellite = currentMapType === 'satellite';
 
@@ -482,25 +479,12 @@ export function MapView({
       }).addTo(map);
     }
 
-    // Kitchen Hub Pin if destination is the customer's delivery location
-    const isDestDifferentFromHub = Math.abs(destLat - hubLat) > 0.0008 || Math.abs(destLng - hubLng) > 0.0008;
-    if (isDestDifferentFromHub) {
-      const hubSvg = '<div style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;background:#10B981;border:2px solid #FFFFFF;border-radius:12px;box-shadow:0 2px 6px rgba(0,0,0,0.35);color:#FFFFFF;font-size:12px;font-weight:bold;">🍳</div>';
-      const hubIcon = L.divIcon({
-        className: 'custom-hub-icon',
-        html: hubSvg,
-        iconSize: [24, 24],
-        iconAnchor: [12, 12]
-      });
-      L.marker([hubLat, hubLng], { icon: hubIcon, zIndexOffset: 850 }).addTo(map).bindTooltip('Kitchen Hub', { permanent: false, direction: 'top', offset: [0, -12] });
-    }
-
     // ── Concentric Kitchen Delivery Radius Zones (1km, 2km, 3km) ────────────
     const zonesLayerGroup = L.layerGroup();
 
     const activeHighlight = ${resolvedHighlightZone || 0};
 
-    // Concentric delivery rings centered on Kitchen Location ([hubLat, hubLng])
+    // Concentric delivery rings centered on destination ([destLat, destLng])
     const radiusZones = [
       {
         zoneNumber: 3,
@@ -508,10 +492,10 @@ export function MapView({
         label: 'Zone 3 · 3 km Outer Delivery Radius',
         color: '#FF2B85',      // Macra Signature Pink
         fillColor: '#FF2B85',
-        fillOpacity: activeHighlight === 3 ? 0.16 : 0.03,
-        weight: activeHighlight === 3 ? 3.5 : 1.4,
-        dashArray: activeHighlight === 3 ? null : '6, 8',
-        opacity: activeHighlight === 3 ? 1 : 0.45
+        fillOpacity: activeHighlight === 3 ? 0.16 : 0.04,
+        weight: activeHighlight === 3 ? 3.5 : 1.8,
+        dashArray: activeHighlight === 3 ? '' : '6, 8',
+        opacity: activeHighlight === 3 ? 1 : 0.65
       },
       {
         zoneNumber: 2,
@@ -519,10 +503,10 @@ export function MapView({
         label: 'Zone 2 · 2 km Standard Delivery Radius',
         color: '#0284C7',      // Sky Blue
         fillColor: '#0284C7',
-        fillOpacity: activeHighlight === 2 ? 0.18 : 0.04,
-        weight: activeHighlight === 2 ? 3.5 : 1.4,
-        dashArray: activeHighlight === 2 ? null : '5, 7',
-        opacity: activeHighlight === 2 ? 1 : 0.45
+        fillOpacity: activeHighlight === 2 ? 0.18 : 0.06,
+        weight: activeHighlight === 2 ? 3.5 : 1.8,
+        dashArray: activeHighlight === 2 ? '' : '5, 7',
+        opacity: activeHighlight === 2 ? 1 : 0.70
       },
       {
         zoneNumber: 1,
@@ -530,17 +514,17 @@ export function MapView({
         label: 'Zone 1 · 1 km Express Delivery Radius',
         color: '#10B981',      // Emerald Green
         fillColor: '#10B981',
-        fillOpacity: activeHighlight === 1 ? 0.20 : 0.05,
-        weight: activeHighlight === 1 ? 3.5 : 1.5,
-        dashArray: activeHighlight === 1 ? null : '4, 6',
-        opacity: activeHighlight === 1 ? 1 : 0.45
+        fillOpacity: activeHighlight === 1 ? 0.20 : 0.08,
+        weight: activeHighlight === 1 ? 3.5 : 2,
+        dashArray: activeHighlight === 1 ? '' : '4, 6',
+        opacity: activeHighlight === 1 ? 1 : 0.75
       }
     ];
 
     const circleMap = {};
 
     radiusZones.forEach(function(zone) {
-      const circle = L.circle([hubLat, hubLng], {
+      const circle = L.circle([destLat, destLng], {
         radius: zone.radius,
         color: zone.color,
         weight: zone.weight,
@@ -566,10 +550,10 @@ export function MapView({
         if (!c) return;
         const isTarget = z.zoneNumber === active;
         c.setStyle({
-          weight: isTarget ? 3.5 : 1.4,
-          dashArray: isTarget ? null : (z.zoneNumber === 1 ? '4, 6' : z.zoneNumber === 2 ? '5, 7' : '6, 8'),
-          fillOpacity: isTarget ? (z.zoneNumber === 1 ? 0.20 : z.zoneNumber === 2 ? 0.18 : 0.16) : 0.03,
-          opacity: isTarget ? 1 : 0.45
+          weight: isTarget ? 3.5 : 1.8,
+          dashArray: isTarget ? '' : (z.zoneNumber === 1 ? '4, 6' : z.zoneNumber === 2 ? '5, 7' : '6, 8'),
+          fillOpacity: isTarget ? (z.zoneNumber === 1 ? 0.20 : z.zoneNumber === 2 ? 0.18 : 0.16) : (z.zoneNumber === 1 ? 0.08 : z.zoneNumber === 2 ? 0.06 : 0.04),
+          opacity: isTarget ? 1 : 0.65
         });
       });
     };
@@ -638,8 +622,6 @@ export function MapView({
   }, [
     targetCoords?.latitude,
     targetCoords?.longitude,
-    hubCoords?.latitude,
-    hubCoords?.longitude,
     destination,
     resolvedHighlightZone,
   ]);

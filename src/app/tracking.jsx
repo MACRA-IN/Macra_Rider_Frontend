@@ -213,7 +213,6 @@ export default function TrackingScreen() {
           distanceKm={liveDistance}
           etaMinutes={liveEta}
           targetCoords={localizedCustomerCoords}
-          hubCoords={assignment?.kitchen?.coordinates}
           highlightZone={currentOrderZone?.zoneNumber}
           height={250}
           mapMode="google"
