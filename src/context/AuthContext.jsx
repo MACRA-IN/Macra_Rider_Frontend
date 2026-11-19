@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
 import { mockRider } from '@/services/mockData';
-import { ApiClient } from '@/services/apiClient';
+import { ApiClient, setAuthToken, getAuthToken } from '@/services/apiClient';
 
 export const DEMO_OTP = '123456';
 const SESSION_STORAGE_KEY = 'macra_rider_auth_session_v1';
@@ -31,6 +31,12 @@ export function AuthProvider({ children }) {
   const [phoneNumber, setPhoneNumber] = useState(initial?.phoneNumber || '');
   const [countryCode, setCountryCode] = useState(initial?.countryCode || '+91');
   const [hasSeenSplash, setHasSeenSplash] = useState(!!initial?.hasSeenSplash);
+
+  useEffect(() => {
+    if (initial?.isAuthenticated && !getAuthToken()) {
+      setAuthToken('mock-raider-access-token-123456');
+    }
+  }, []);
 
   const saveSession = (authData) => {
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -119,6 +125,7 @@ export function AuthProvider({ children }) {
       setIsAuthenticated(true);
       setHasSeenSplash(true);
       setRider(mockRider);
+      setAuthToken('mock-raider-access-token-123456');
       saveSession(session);
       return { success: true };
     }
@@ -135,6 +142,7 @@ export function AuthProvider({ children }) {
     } catch {
       // Ignore
     }
+    setAuthToken(null);
     setIsAuthenticated(false);
     setRider(null);
     setHasSeenSplash(false);

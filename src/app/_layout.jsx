@@ -48,17 +48,24 @@ function RootNavigator() {
     }
   }, []);
 
-  // When not authenticated, always direct to the first landing page:
-  if (!isAuthenticated) {
-    if (pathname === '/splash' || pathname === '/login' || pathname === '/otp') {
-      return <Slot />;
+  // Safe navigation guard in useEffect so child screens (like OTP) never get abruptly unmounted
+  useEffect(() => {
+    if (!isAuthenticated) {
+      // Unauthenticated users trying to access protected screens go to splash
+      if (pathname !== '/splash' && pathname !== '/login' && pathname !== '/otp') {
+        router.replace('/splash');
+      }
+    } else {
+      // Authenticated users landing on splash or login go to Home dashboard
+      if (pathname === '/splash' || pathname === '/login') {
+        router.replace('/');
+      }
     }
-    return <Redirect href="/splash" />;
-  }
+  }, [isAuthenticated, pathname]);
 
-  // When authenticated, if user is on splash or login or otp, redirect to Home:
-  if (pathname === '/splash' || pathname === '/login' || pathname === '/otp') {
-    return <Redirect href="/" />;
+  // While unauthenticated, render slot for splash/login/otp or while redirecting
+  if (!isAuthenticated && pathname !== '/splash' && pathname !== '/login' && pathname !== '/otp') {
+    return <Slot />;
   }
 
   return isStandaloneScreen ? <Slot /> : <AppTabs />;

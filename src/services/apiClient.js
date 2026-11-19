@@ -80,7 +80,7 @@ export const ensureAuthToken = async () => {
         const response = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phoneNumber: '9876543210', otp: '482916' }),
+          body: JSON.stringify({ phoneNumber: '9876543210', otp: '123456' }),
           signal: controller.signal,
         });
         clearTimeout(timer);
