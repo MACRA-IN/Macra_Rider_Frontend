@@ -23,6 +23,7 @@ import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { OrdersService } from '@/services/ordersService';
+import { getOrderZone } from '@/services/zoneService';
 
 export default function OrderDetailsScreen() {
   const router = useRouter();
@@ -131,6 +132,9 @@ export default function OrderDetailsScreen() {
 
           <View style={styles.badgeTimeRow}>
             <Text style={styles.timeBadge}>Pickup by {assignment.pickupDeadline} (9 min)</Text>
+            <View style={styles.kitchenRadarPill}>
+              <Text style={styles.kitchenRadarText}>◎ 1KM · 2KM · 3KM RADAR</Text>
+            </View>
           </View>
 
         </Card>
@@ -142,43 +146,70 @@ export default function OrderDetailsScreen() {
         </View>
 
         <View style={styles.stopsList}>
-          {assignment.orders.map((ord) => (
-            <Card key={ord.id} variant="flat" padding="md" style={styles.stopCard}>
-              <View style={styles.stopTopRow}>
-                <View style={styles.stopSeqPill}>
-                  <Text style={styles.stopSeqText}>STOP {ord.stopSequence}</Text>
-                </View>
-                <Text style={styles.orderIdTag}>{ord.orderNumber}</Text>
-                <Text style={styles.dueTimeTag}>Due {ord.dueTime}</Text>
-              </View>
+          {assignment.orders.map((ord) => {
+            const zone = getOrderZone(ord, assignment.kitchen);
+            return (
+              <Card key={ord.id} variant="flat" padding="md" style={styles.stopCard}>
+                <View style={styles.stopTopRow}>
+                  <View style={styles.stopSeqPill}>
+                    <Text style={styles.stopSeqText}>STOP {ord.stopSequence}</Text>
+                  </View>
+                  <Text style={styles.orderIdTag}>{ord.orderNumber}</Text>
 
-              <View style={styles.customerDetailRow}>
-                <View style={styles.customerAvatar}>
-                  <Text style={styles.customerAvatarText}>{ord.customer.initials}</Text>
-                </View>
-                <View style={styles.customerTextCol}>
-                  <Text style={[styles.customerName, Typography.bodyBold]}>
-                    {ord.customer.name}
-                  </Text>
-                  <Text style={styles.customerAddress} numberOfLines={2}>
-                    📍 {ord.customer.address}
-                  </Text>
-                  <Text style={styles.customerOrderMeta}>
-                    {ord.items.length} items · ₹{ord.payment.amount} · Paid online
-                  </Text>
-                </View>
-              </View>
+                  {/* Prominent Zone Number Badge */}
+                  <View
+                    style={[
+                      styles.orderZoneBadge,
+                      { backgroundColor: zone.bgColor, borderColor: zone.borderColor },
+                    ]}>
+                    <Text style={[styles.orderZoneBadgeText, { color: zone.color }]}>
+                      ◎ {zone.shortLabel}
+                    </Text>
+                  </View>
 
-              {/* Items List */}
-              <View style={styles.itemsBlock}>
-                {ord.items.map((item, idx) => (
-                  <Text key={idx} style={styles.itemText}>
-                    • {item.quantity} × {item.name}
+                  <Text style={styles.dueTimeTag}>Due {ord.dueTime}</Text>
+                </View>
+
+                {/* Zone Radius Banner */}
+                <View
+                  style={[
+                    styles.zoneRadiusBanner,
+                    { backgroundColor: zone.bgColor, borderColor: zone.lightBorder },
+                  ]}>
+                  <Icon name="map-pin" size={13} color={zone.color} />
+                  <Text style={[styles.zoneRadiusText, { color: zone.color }]}>
+                    {zone.badgeText} ({zone.calculatedDistanceKm} km from kitchen)
                   </Text>
-                ))}
-              </View>
-            </Card>
-          ))}
+                </View>
+
+                <View style={styles.customerDetailRow}>
+                  <View style={styles.customerAvatar}>
+                    <Text style={styles.customerAvatarText}>{ord.customer.initials}</Text>
+                  </View>
+                  <View style={styles.customerTextCol}>
+                    <Text style={[styles.customerName, Typography.bodyBold]}>
+                      {ord.customer.name}
+                    </Text>
+                    <Text style={styles.customerAddress} numberOfLines={2}>
+                      📍 {ord.customer.address}
+                    </Text>
+                    <Text style={styles.customerOrderMeta}>
+                      {ord.items.length} items · ₹{ord.payment.amount} · Paid online
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Items List */}
+                <View style={styles.itemsBlock}>
+                  {ord.items.map((item, idx) => (
+                    <Text key={idx} style={styles.itemText}>
+                      • {item.quantity} × {item.name}
+                    </Text>
+                  ))}
+                </View>
+              </Card>
+            );
+          })}
         </View>
 
         {/* CTA Button to Kitchen Navigation */}
@@ -273,6 +304,24 @@ const styles = StyleSheet.create({
   },
   badgeTimeRow: {
     marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  kitchenRadarPill: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  kitchenRadarText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#475569',
+    letterSpacing: 0.3,
   },
   timeBadge: {
     fontSize: 12,
@@ -325,6 +374,32 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: Palette.ink,
+  },
+  orderZoneBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+  },
+  orderZoneBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  zoneRadiusBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  zoneRadiusText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
   dueTimeTag: {
     fontSize: 11,

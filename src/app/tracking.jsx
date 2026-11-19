@@ -27,6 +27,7 @@ import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { NotificationService } from '@/services/notificationService';
 import { OrdersService } from '@/services/ordersService';
+import { getOrderZone } from '@/services/zoneService';
 import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
 
 export default function TrackingScreen() {
@@ -150,6 +151,10 @@ export default function TrackingScreen() {
       ? getEtaTo(localizedCustomerCoords.latitude, localizedCustomerCoords.longitude)
       : selectedOrder?.etaMinutes || 6;
 
+  const currentOrderZone = useMemo(() => {
+    return selectedOrder ? getOrderZone(selectedOrder, assignment?.kitchen) : null;
+  }, [selectedOrder, assignment]);
+
   if (loading || !assignment || !selectedOrder) {
     return (
       <ResponsiveContainer>
@@ -208,6 +213,7 @@ export default function TrackingScreen() {
           distanceKm={liveDistance}
           etaMinutes={liveEta}
           targetCoords={localizedCustomerCoords}
+          highlightZone={currentOrderZone?.zoneNumber}
           height={250}
           mapMode="google"
           calloutTitle="Order will be delivered here"
@@ -220,10 +226,23 @@ export default function TrackingScreen() {
         {/* Active Customer Stop Card */}
         <Card variant="highlighted" padding="lg" style={styles.orderCard}>
           <View style={styles.orderCardTopRow}>
-            <View style={styles.stopPill}>
-              <Text style={styles.stopPillText}>
-                {selectedOrder.orderNumber} · STOP {selectedOrder.stopSequence} OF {assignment.orders.length}
-              </Text>
+            <View style={styles.orderCardHeaderLeft}>
+              <View style={styles.stopPill}>
+                <Text style={styles.stopPillText}>
+                  {selectedOrder.orderNumber} · STOP {selectedOrder.stopSequence} OF {assignment.orders.length}
+                </Text>
+              </View>
+              {currentOrderZone && (
+                <View
+                  style={[
+                    styles.orderZoneBadgeCompact,
+                    { backgroundColor: currentOrderZone.bgColor, borderColor: currentOrderZone.borderColor },
+                  ]}>
+                  <Text style={[styles.orderZoneBadgeTextCompact, { color: currentOrderZone.color }]}>
+                    ◎ {currentOrderZone.badgeText}
+                  </Text>
+                </View>
+              )}
             </View>
             <Badge
               label={selectedOrder.status === 'delivered' ? 'DELIVERED' : 'ONGOING'}
@@ -304,23 +323,39 @@ export default function TrackingScreen() {
         </Card>
 
         {/* Next Stop Preview Card from Figma */}
-        {nextOrder && (
-          <Card variant="flat" padding="md" style={styles.nextStopCard}>
-            <View style={styles.nextStopHeader}>
-              <View style={styles.nextStopSeqBadge}>
-                <Text style={styles.nextStopSeqText}>{nextOrder.stopSequence}</Text>
+        {nextOrder && (() => {
+          const nextZone = getOrderZone(nextOrder, assignment?.kitchen);
+          return (
+            <Card variant="flat" padding="md" style={styles.nextStopCard}>
+              <View style={styles.nextStopHeader}>
+                <View style={styles.nextStopSeqBadge}>
+                  <Text style={styles.nextStopSeqText}>{nextOrder.stopSequence}</Text>
+                </View>
+                <View style={styles.nextStopTitleCol}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <Text style={[styles.nextStopTitle, Typography.bodyBold]}>
+                      Next: {nextOrder.customer.name}
+                    </Text>
+                    {nextZone && (
+                      <View
+                        style={[
+                          styles.orderZoneBadgeCompact,
+                          { backgroundColor: nextZone.bgColor, borderColor: nextZone.borderColor, paddingVertical: 1, paddingHorizontal: 6 },
+                        ]}>
+                        <Text style={[styles.orderZoneBadgeTextCompact, { color: nextZone.color, fontSize: 10 }]}>
+                          ◎ {nextZone.shortLabel}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text style={styles.nextStopSub}>
+                    {nextOrder.orderNumber} · {nextOrder.customer.shortAddress} · Due {nextOrder.dueTime}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.nextStopTitleCol}>
-                <Text style={[styles.nextStopTitle, Typography.bodyBold]}>
-                  Next: {nextOrder.customer.name}
-                </Text>
-                <Text style={styles.nextStopSub}>
-                  {nextOrder.orderNumber} · {nextOrder.customer.shortAddress} · Due {nextOrder.dueTime}
-                </Text>
-              </View>
-            </View>
-          </Card>
-        )}
+            </Card>
+          );
+        })()}
       </View>
 
       {/* Point 7 MODAL: REAL HANDOVER & VERIFICATION (NO CUSTOMER OTP REQUIRED) */}
@@ -443,6 +478,25 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 6,
+  },
+  orderCardHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+    flex: 1,
+    marginRight: 8,
+  },
+  orderZoneBadgeCompact: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: Radius.xs,
+    borderWidth: 1,
+  },
+  orderZoneBadgeTextCompact: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   stopPill: {
     backgroundColor: Palette.pastelPetal,

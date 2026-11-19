@@ -25,6 +25,7 @@ import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { NotificationService } from '@/services/notificationService';
 import { OrdersService } from '@/services/ordersService';
+import { getOrderZone } from '@/services/zoneService';
 import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
 
 export default function KitchenPickupScreen() {
@@ -176,6 +177,7 @@ export default function KitchenPickupScreen() {
               distanceKm={liveDistance}
               etaMinutes={liveEta}
               targetCoords={kitchenToUse?.coordinates}
+              highlightZone={assignment?.orders?.[0] ? getOrderZone(assignment.orders[0], kitchenToUse).zoneNumber : null}
               height={230}
               mapMode="google"
               style={styles.mapSpacing}
@@ -258,48 +260,64 @@ export default function KitchenPickupScreen() {
                 SELECT ORDERS TO COLLECT (RIDER'S CHOICE):
               </Text>
 
-              {assignment.orders.map((ord) => (
-                <Card
-                  key={ord.id}
-                  variant={ord.bagChecked ? 'highlighted' : 'flat'}
-                  padding="md"
-                  style={styles.orderCheckCard}>
-                  <View style={styles.orderHeaderRow}>
-                    <Text style={styles.orderIdText}>{ord.orderNumber}</Text>
-                    <Badge label="READY" variant="accepted" size="sm" />
-                  </View>
-
-                  <Text style={[styles.customerName, Typography.bodyBold]}>
-                    {ord.customer.name}
-                  </Text>
-                  <Text style={styles.orderSummaryText}>
-                    {ord.items.length} items · ₹{ord.payment.amount} · Paid online
-                  </Text>
-
-                  <View style={styles.itemsBox}>
-                    {ord.items.map((item, idx) => (
-                      <Text key={idx} style={styles.itemLine}>
-                        • {item.quantity} × {item.name}
-                      </Text>
-                    ))}
-                  </View>
-
-                  <Pressable
-                    onPress={() => handleToggleCheck(ord.id)}
-                    style={[styles.checkboxRow, ord.bagChecked && styles.checkboxRowChecked]}>
-                    <View
-                      style={[
-                        styles.checkboxSquare,
-                        ord.bagChecked && styles.checkboxSquareChecked,
-                      ]}>
-                      {ord.bagChecked && <Text style={styles.checkmarkIcon}>✓</Text>}
+              {assignment.orders.map((ord) => {
+                const ordZone = getOrderZone(ord, kitchenToUse);
+                return (
+                  <Card
+                    key={ord.id}
+                    variant={ord.bagChecked ? 'highlighted' : 'flat'}
+                    padding="md"
+                    style={styles.orderCheckCard}>
+                    <View style={styles.orderHeaderRow}>
+                      <View style={styles.orderHeaderLeft}>
+                        <Text style={styles.orderIdText}>{ord.orderNumber}</Text>
+                        {ordZone && (
+                          <View
+                            style={[
+                              styles.orderZoneBadgeCompact,
+                              { backgroundColor: ordZone.bgColor, borderColor: ordZone.borderColor },
+                            ]}>
+                            <Text style={[styles.orderZoneBadgeTextCompact, { color: ordZone.color }]}>
+                              ◎ {ordZone.badgeText}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      <Badge label="READY" variant="accepted" size="sm" />
                     </View>
-                    <Text style={styles.checkboxLabel}>
-                      {ord.bagChecked ? 'Selected for pickup' : 'Tap to select this order'}
+
+                    <Text style={[styles.customerName, Typography.bodyBold]}>
+                      {ord.customer.name}
                     </Text>
-                  </Pressable>
-                </Card>
-              ))}
+                    <Text style={styles.orderSummaryText}>
+                      {ord.items.length} items · ₹{ord.payment.amount} · Paid online
+                    </Text>
+
+                    <View style={styles.itemsBox}>
+                      {ord.items.map((item, idx) => (
+                        <Text key={idx} style={styles.itemLine}>
+                          • {item.quantity} × {item.name}
+                        </Text>
+                      ))}
+                    </View>
+
+                    <Pressable
+                      onPress={() => handleToggleCheck(ord.id)}
+                      style={[styles.checkboxRow, ord.bagChecked && styles.checkboxRowChecked]}>
+                      <View
+                        style={[
+                          styles.checkboxSquare,
+                          ord.bagChecked && styles.checkboxSquareChecked,
+                        ]}>
+                        {ord.bagChecked && <Text style={styles.checkmarkIcon}>✓</Text>}
+                      </View>
+                      <Text style={styles.checkboxLabel}>
+                        {ord.bagChecked ? 'Selected for pickup' : 'Tap to select this order'}
+                      </Text>
+                    </Pressable>
+                  </Card>
+                );
+              })}
             </View>
 
             {/* Ready summary card */}
@@ -482,6 +500,25 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 4,
+  },
+  orderHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+    flex: 1,
+    marginRight: 6,
+  },
+  orderZoneBadgeCompact: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: Radius.xs,
+    borderWidth: 1,
+  },
+  orderZoneBadgeTextCompact: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   orderIdText: {
     fontSize: 12,

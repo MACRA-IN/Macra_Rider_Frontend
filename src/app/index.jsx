@@ -31,6 +31,7 @@ import { LocationService } from '@/services/locationService';
 import { mockRider } from '@/services/mockData';
 import { NotificationService } from '@/services/notificationService';
 import { OrdersService } from '@/services/ordersService';
+import { getOrderZone } from '@/services/zoneService';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -300,6 +301,7 @@ export default function DashboardScreen() {
           currentLocationName={displayAddress || (suburb && city && suburb.toLowerCase() !== city.toLowerCase() ? `${suburb}, ${city}` : suburb || address || 'Current Location')}
           district={suburb ? suburb.toUpperCase() : 'LOCAL ZONE'}
           targetCoords={kitchenToUse?.coordinates}
+          highlightZone={activeAssignment?.orders?.[0] ? getOrderZone(activeAssignment.orders[0], kitchenToUse).zoneNumber : null}
           style={styles.miniMapCard}
         />
 
@@ -358,14 +360,26 @@ export default function DashboardScreen() {
             {/* Grouped Orders List */}
             <View style={styles.ordersListContainer}>
               <Text style={styles.groupedHeading}>ORDERS IN THIS KITCHEN:</Text>
-              {activeAssignment.orders.map((ord) => (
-                <View key={ord.id} style={styles.orderItemRow}>
-                  <Text style={styles.orderBullet}>•</Text>
-                  <Text style={styles.orderNumBold}>{ord.orderNumber}</Text>
-                  <Text style={styles.orderCustomer}>· {ord.customer.name}</Text>
-                  <Text style={styles.orderPrice}>· ₹{ord.payment.amount}</Text>
-                </View>
-              ))}
+              {activeAssignment.orders.map((ord) => {
+                const zone = getOrderZone(ord, kitchenToUse);
+                return (
+                  <View key={ord.id} style={styles.orderItemRow}>
+                    <Text style={styles.orderBullet}>•</Text>
+                    <Text style={styles.orderNumBold}>{ord.orderNumber}</Text>
+                    <View
+                      style={[
+                        styles.orderZoneBadgeCompact,
+                        { backgroundColor: zone.bgColor, borderColor: zone.borderColor },
+                      ]}>
+                      <Text style={[styles.orderZoneBadgeTextCompact, { color: zone.color }]}>
+                        ◎ {zone.shortLabel}
+                      </Text>
+                    </View>
+                    <Text style={styles.orderCustomer}>· {ord.customer.name}</Text>
+                    <Text style={styles.orderPrice}>· ₹{ord.payment.amount}</Text>
+                  </View>
+                );
+              })}
             </View>
 
             {/* "Show orders" button with white text */}
@@ -704,6 +718,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: Palette.ink,
+  },
+  orderZoneBadgeCompact: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: Radius.xs,
+    borderWidth: 1,
+    marginLeft: 3,
+    marginRight: 2,
+  },
+  orderZoneBadgeTextCompact: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   orderCustomer: {
     fontSize: 13,

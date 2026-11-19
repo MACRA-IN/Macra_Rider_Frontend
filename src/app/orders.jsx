@@ -26,6 +26,7 @@ import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { mockCompletedAssignments } from '@/services/mockData';
 import { OrdersService } from '@/services/ordersService';
+import { getOrderZone } from '@/services/zoneService';
 
 const TABS = [
   { id: 'assigned', label: 'Assigned', count: '2 orders' },
@@ -193,30 +194,46 @@ export default function OrdersScreen() {
 
               {/* Individual Orders Detail within this Assignment */}
               <View style={styles.ordersListBlock}>
-                {activeAssignment.orders.map((ord) => (
-                  <View key={ord.id} style={styles.orderCardItem}>
-                    <View style={styles.orderTopRow}>
-                      <View style={styles.orderIdBadge}>
-                        <Text style={styles.orderIdText}>{ord.orderNumber}</Text>
+                {activeAssignment.orders.map((ord) => {
+                  const zone = getOrderZone(ord, activeAssignment.kitchen);
+                  return (
+                    <View key={ord.id} style={styles.orderCardItem}>
+                      <View style={styles.orderTopRow}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <View style={styles.orderIdBadge}>
+                            <Text style={styles.orderIdText}>{ord.orderNumber}</Text>
+                          </View>
+                          {zone && (
+                            <View
+                              style={[
+                                styles.orderZoneBadgeCompact,
+                                { backgroundColor: zone.bgColor, borderColor: zone.borderColor },
+                              ]}>
+                              <Text style={[styles.orderZoneBadgeTextCompact, { color: zone.color }]}>
+                                ◎ {zone.badgeText}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                        <Badge label="ASSIGNED" variant="assigned" size="sm" />
                       </View>
-                      <Badge label="ASSIGNED" variant="assigned" size="sm" />
-                    </View>
 
-                    <View style={styles.customerRow}>
-                      <View style={styles.customerAvatar}>
-                        <Text style={styles.customerAvatarText}>{ord.customer.initials}</Text>
-                      </View>
-                      <View style={styles.customerInfoCol}>
-                        <Text style={[styles.customerName, Typography.bodyBold]}>
-                          {ord.customer.name}
-                        </Text>
-                        <Text style={styles.orderMetaText}>
-                          {ord.items.length} items · ₹{ord.payment.amount} · Paid online
-                        </Text>
+                      <View style={styles.customerRow}>
+                        <View style={styles.customerAvatar}>
+                          <Text style={styles.customerAvatarText}>{ord.customer.initials}</Text>
+                        </View>
+                        <View style={styles.customerInfoCol}>
+                          <Text style={[styles.customerName, Typography.bodyBold]}>
+                            {ord.customer.name}
+                          </Text>
+                          <Text style={styles.orderMetaText}>
+                            {ord.items.length} items · ₹{ord.payment.amount} · Paid online
+                          </Text>
+                        </View>
                       </View>
                     </View>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
 
             </Card>
@@ -370,6 +387,17 @@ const styles = StyleSheet.create({
     borderRadius: Radius.sm,
     borderWidth: 1,
     borderColor: Palette.line,
+  },
+  orderZoneBadgeCompact: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: Radius.xs,
+    borderWidth: 1,
+  },
+  orderZoneBadgeTextCompact: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   orderIdText: {
     fontSize: 11,

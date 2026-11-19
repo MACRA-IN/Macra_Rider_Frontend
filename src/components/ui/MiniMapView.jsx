@@ -24,6 +24,7 @@ export function MiniMapView({
   originName = '',
   district = 'BEGUMPET',
   targetCoords,
+  highlightZone = null,
   onPressExpand,
   style,
 }) {
@@ -105,6 +106,7 @@ export function MiniMapView({
         currentLocationName={resolvedCurrentLocation}
         district={suburb ? suburb.toUpperCase() : district}
         targetCoords={targetCoords}
+        highlightZone={highlightZone}
         height={190}
         isMini={true}
         showExternalLink={false}

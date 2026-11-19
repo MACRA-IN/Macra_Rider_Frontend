@@ -39,6 +39,7 @@ export function MapView({
   etaMinutes: defaultEta = 4,
   distanceKm: defaultDistance = 1.2,
   targetCoords,
+  highlightZone = null,
   height = 240,
   isMini = false,
   showExternalLink = true,
@@ -191,6 +192,36 @@ export function MapView({
       return next;
     });
   };
+
+  // Resolve active zone number (1: 1km Express, 2: 2km Standard, 3: 3km Extended)
+  const resolvedHighlightZone = useMemo(() => {
+    if (highlightZone) return Number(highlightZone);
+    if (targetCoords?.latitude && targetCoords?.longitude) {
+      const kLat = DEFAULT_BEGUMPET_COORDS.latitude;
+      const kLng = DEFAULT_BEGUMPET_COORDS.longitude;
+      const R = 6371;
+      const dLat = ((targetCoords.latitude - kLat) * Math.PI) / 180;
+      const dLon = ((targetCoords.longitude - kLng) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos((kLat * Math.PI) / 180) *
+          Math.cos((targetCoords.latitude * Math.PI) / 180) *
+          Math.sin(dLon / 2) *
+          Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      const dist = R * c;
+      if (dist <= 1.0) return 1;
+      if (dist <= 2.0) return 2;
+      return 3;
+    }
+    return 1;
+  }, [highlightZone, targetCoords]);
+
+  useEffect(() => {
+    if (resolvedHighlightZone) {
+      postToMap({ type: 'HIGHLIGHT_ZONE', zoneNumber: resolvedHighlightZone });
+    }
+  }, [resolvedHighlightZone]);
 
   // Stable initial origin ref so the HTML string and WebView do not re-mount on every GPS tick
   if (!initialOriginRef.current && resolvedCurrentLocationCoords?.latitude) {
@@ -451,36 +482,46 @@ export function MapView({
     // ── Concentric Kitchen Delivery Radius Zones (1km, 2km, 3km) ────────────
     const zonesLayerGroup = L.layerGroup();
 
+    const activeHighlight = ${resolvedHighlightZone || 0};
+
     // Concentric delivery rings centered on Kitchen Location ([destLat, destLng])
     const radiusZones = [
       {
+        zoneNumber: 3,
         radius: 3000,
-        label: 'Kitchen Hub · 3 km Outer Delivery Radius',
+        label: 'Zone 3 · 3 km Outer Delivery Radius',
         color: '#FF2B85',      // Macra Signature Pink
         fillColor: '#FF2B85',
-        fillOpacity: 0.04,
-        weight: 1.8,
-        dashArray: '6, 8'
+        fillOpacity: activeHighlight === 3 ? 0.16 : 0.03,
+        weight: activeHighlight === 3 ? 3.5 : 1.4,
+        dashArray: activeHighlight === 3 ? null : '6, 8',
+        opacity: activeHighlight === 3 ? 1 : 0.45
       },
       {
+        zoneNumber: 2,
         radius: 2000,
-        label: 'Kitchen Hub · 2 km Standard Delivery Radius',
+        label: 'Zone 2 · 2 km Standard Delivery Radius',
         color: '#0284C7',      // Sky Blue
         fillColor: '#0284C7',
-        fillOpacity: 0.06,
-        weight: 1.8,
-        dashArray: '5, 7'
+        fillOpacity: activeHighlight === 2 ? 0.18 : 0.04,
+        weight: activeHighlight === 2 ? 3.5 : 1.4,
+        dashArray: activeHighlight === 2 ? null : '5, 7',
+        opacity: activeHighlight === 2 ? 1 : 0.45
       },
       {
+        zoneNumber: 1,
         radius: 1000,
-        label: 'Kitchen Hub · 1 km Express Delivery Radius',
+        label: 'Zone 1 · 1 km Express Delivery Radius',
         color: '#10B981',      // Emerald Green
         fillColor: '#10B981',
-        fillOpacity: 0.09,
-        weight: 2,
-        dashArray: '4, 6'
+        fillOpacity: activeHighlight === 1 ? 0.20 : 0.05,
+        weight: activeHighlight === 1 ? 3.5 : 1.5,
+        dashArray: activeHighlight === 1 ? null : '4, 6',
+        opacity: activeHighlight === 1 ? 1 : 0.45
       }
     ];
+
+    const circleMap = {};
 
     radiusZones.forEach(function(zone) {
       const circle = L.circle([destLat, destLng], {
@@ -488,6 +529,7 @@ export function MapView({
         color: zone.color,
         weight: zone.weight,
         dashArray: zone.dashArray,
+        opacity: zone.opacity,
         fillColor: zone.fillColor,
         fillOpacity: zone.fillOpacity,
         lineCap: 'round',
@@ -495,10 +537,26 @@ export function MapView({
         interactive: false,
       });
 
+      circleMap[zone.zoneNumber] = circle;
       zonesLayerGroup.addLayer(circle);
     });
 
     zonesLayerGroup.addTo(map);
+
+    window.highlightZone = function(num) {
+      const active = parseInt(num, 10);
+      radiusZones.forEach(function(z) {
+        const c = circleMap[z.zoneNumber];
+        if (!c) return;
+        const isTarget = z.zoneNumber === active;
+        c.setStyle({
+          weight: isTarget ? 3.5 : 1.4,
+          dashArray: isTarget ? null : (z.zoneNumber === 1 ? '4, 6' : z.zoneNumber === 2 ? '5, 7' : '6, 8'),
+          fillOpacity: isTarget ? (z.zoneNumber === 1 ? 0.20 : z.zoneNumber === 2 ? 0.18 : 0.16) : 0.03,
+          opacity: isTarget ? 1 : 0.45
+        });
+      });
+    };
 
     window.toggleZones = function(visible) {
       if (visible) {
@@ -546,6 +604,8 @@ export function MapView({
         window.switchLayer(data.mapType);
       } else if (data.type === 'TOGGLE_ZONES') {
         window.toggleZones(data.visible);
+      } else if (data.type === 'HIGHLIGHT_ZONE') {
+        window.highlightZone(data.zoneNumber);
       }
     }
     window.addEventListener('message', function(event) {
@@ -563,6 +623,7 @@ export function MapView({
     targetCoords?.latitude,
     targetCoords?.longitude,
     destination,
+    resolvedHighlightZone,
   ]);
 
   const displayDistrict = (suburb || district || city || 'LIVE GPS').toUpperCase();
