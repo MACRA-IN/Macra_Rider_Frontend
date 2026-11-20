@@ -199,24 +199,28 @@ export default function OrdersScreen() {
                   return (
                     <View key={ord.id} style={styles.orderCardItem}>
                       <View style={styles.orderTopRow}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <View style={styles.orderTopLeft}>
                           <View style={styles.orderIdBadge}>
                             <Text style={styles.orderIdText}>{ord.orderNumber}</Text>
                           </View>
-                          {zone && (
-                            <View
-                              style={[
-                                styles.orderZoneBadgeCompact,
-                                { backgroundColor: zone.bgColor, borderColor: zone.borderColor },
-                              ]}>
-                              <Text style={[styles.orderZoneBadgeTextCompact, { color: zone.color }]}>
-                                ◎ {zone.badgeText}
-                              </Text>
-                            </View>
-                          )}
+                          <View style={styles.stopSeqBadge}>
+                            <Text style={styles.stopSeqText}>Stop {ord.stopSequence}</Text>
+                          </View>
                         </View>
                         <Badge label="ASSIGNED" variant="assigned" size="sm" />
                       </View>
+
+                      {zone && (
+                        <View
+                          style={[
+                            styles.orderZoneBadgeCompact,
+                            { backgroundColor: zone.bgColor, borderColor: zone.borderColor },
+                          ]}>
+                          <Text style={[styles.orderZoneBadgeTextCompact, { color: zone.color }]}>
+                            ◎ {zone.badgeText}
+                          </Text>
+                        </View>
+                      )}
 
                       <View style={styles.customerRow}>
                         <View style={styles.customerAvatar}>
@@ -370,15 +374,32 @@ const styles = StyleSheet.create({
   orderCardItem: {
     backgroundColor: '#FAFCFA',
     borderRadius: Radius.md,
-    padding: Spacing.sm,
+    padding: 12,
     borderWidth: 1,
     borderColor: Palette.line,
+    gap: 8,
   },
   orderTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 2,
+  },
+  orderTopLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  stopSeqBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radius.xs,
+  },
+  stopSeqText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748B',
   },
   orderIdBadge: {
     backgroundColor: Palette.white,
@@ -389,13 +410,15 @@ const styles = StyleSheet.create({
     borderColor: Palette.line,
   },
   orderZoneBadgeCompact: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: Radius.xs,
     borderWidth: 1,
+    marginBottom: 2,
   },
   orderZoneBadgeTextCompact: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '800',
     letterSpacing: 0.3,
   },
