@@ -38,8 +38,8 @@ export function ResponsiveContainer({
     pathname === '/chat' ||
     pathname === '/tracking';
 
-  // Only apply bottom tab bar spacing (72px) on main tab screens where the floating tab bar exists
-  const showTabBarPadding = hasTabBar !== undefined ? hasTabBar : !isStandalone;
+  // Only apply bottom tab bar spacing (72px) on main tab screens where the floating tab bar exists and no fixed footer is present
+  const showTabBarPadding = hasTabBar !== undefined ? hasTabBar : (!isStandalone && !footer);
 
   // Only apply desktop phone-frame styling when viewing on genuine desktop screens (> 500px)
   const isLargeScreen = width > 500 && Platform.OS === 'web';

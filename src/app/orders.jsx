@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
-    paddingBottom: 160,
+    paddingBottom: Spacing.md,
   },
   tabsContainer: {
     flexDirection: 'row',
@@ -302,6 +302,7 @@ const styles = StyleSheet.create({
   },
   assignmentCard: {
     marginBottom: Spacing.xl,
+    overflow: 'hidden',
   },
   cardHeaderRow: {
     flexDirection: 'row',
@@ -352,6 +353,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
     marginTop: 10,
+    flexWrap: 'wrap',
   },
   detailsBadge: {
     fontSize: 12,

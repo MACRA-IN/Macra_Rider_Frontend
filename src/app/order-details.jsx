@@ -243,12 +243,15 @@ const styles = StyleSheet.create({
   },
   sectionCard: {
     marginBottom: Spacing.xl,
+    overflow: 'hidden',
   },
   cardHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 6,
+    flexWrap: 'wrap',
+    gap: 8,
   },
   badgeLabel: {
     fontSize: 11,
@@ -306,8 +309,8 @@ const styles = StyleSheet.create({
     marginTop: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 8,
+    flexWrap: 'wrap',
   },
   kitchenRadarPill: {
     backgroundColor: '#F1F5F9',
@@ -352,12 +355,15 @@ const styles = StyleSheet.create({
   },
   stopCard: {
     backgroundColor: Palette.white,
+    overflow: 'hidden',
   },
   stopTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 8,
+    flexWrap: 'wrap',
+    gap: 6,
   },
   stopSeqPill: {
     backgroundColor: Palette.pastelPetal,
