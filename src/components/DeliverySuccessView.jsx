@@ -19,9 +19,16 @@ import { Typography } from '@/constants/typography';
 export function DeliverySuccessView({
   assignment,
   successCelebration,
+  onContinue,
 }) {
   const router = useRouter();
   const deliveredOrder = successCelebration?.deliveredOrder;
+  const isBatchComplete = successCelebration?.isBatchComplete;
+
+  const nextRemainingOrder = assignment?.orders?.find(
+    (o) => o.id !== deliveredOrder?.id && o.status !== 'delivered'
+  );
+  const hasMoreOrders = !isBatchComplete && !!nextRemainingOrder;
 
   // Animations
   const checkScale = useRef(new Animated.Value(0)).current;
@@ -31,8 +38,20 @@ export function DeliverySuccessView({
   const contentTranslateY = useRef(new Animated.Value(20)).current;
   const redirectProgress = useRef(new Animated.Value(0)).current;
 
-  const handleRedirectNow = () => {
-    router.replace('/');
+  const handleAction = () => {
+    if (onContinue) {
+      onContinue();
+    } else if (hasMoreOrders && nextRemainingOrder) {
+      router.replace({
+        pathname: '/tracking',
+        params: {
+          assignmentId: assignment?.id || 'A-072',
+          orderId: nextRemainingOrder.id,
+        },
+      });
+    } else {
+      router.replace('/');
+    }
   };
 
   useEffect(() => {
@@ -99,10 +118,10 @@ export function DeliverySuccessView({
       useNativeDriver: false,
     }).start();
 
-    // 5. Automatic redirect to Home page
+    // 5. Automatic redirect or move to next order
     const timer = setTimeout(() => {
-      handleRedirectNow();
-    }, 2300);
+      handleAction();
+    }, 2400);
 
     return () => clearTimeout(timer);
   }, []);
@@ -110,10 +129,10 @@ export function DeliverySuccessView({
   return (
     <ResponsiveContainer style={styles.container}>
       <Pressable
-        onPress={handleRedirectNow}
+        onPress={handleAction}
         style={styles.screenInner}
         accessibilityRole="button"
-        accessibilityLabel="Redirect to home">
+        accessibilityLabel={hasMoreOrders ? `Proceed to Stop ${nextRemainingOrder?.stopSequence}` : "Redirect to home"}>
         {/* Top Header Pill */}
         <View style={styles.topBar}>
           <Text style={styles.stageTag}>11 / 12 · RIDER JOURNEY</Text>
@@ -158,18 +177,48 @@ export function DeliverySuccessView({
                 transform: [{ translateY: contentTranslateY }],
               },
             ]}>
-            <Text style={styles.headlineTitle}>Order delivered successfully</Text>
-            <Text style={styles.thanksText}>Thanks, Arjun.</Text>
+            <Text style={styles.headlineTitle}>
+              {hasMoreOrders
+                ? `Stop ${deliveredOrder?.stopSequence || 1} Delivered!`
+                : 'All Orders Delivered!'}
+            </Text>
+            <Text style={styles.thanksText}>
+              {hasMoreOrders ? 'Great job, Arjun!' : 'Shift Batch Complete!'}
+            </Text>
             <Text style={styles.deliveredSubtitle}>
               {deliveredOrder?.customer?.name ? `${deliveredOrder.customer.name.split(' ')[0]}’s order` : 'Order'}{' '}
               <Text style={styles.boldOrderNum}>{deliveredOrder?.orderNumber || '#MR-1042'}</Text> was verified and handed over.
             </Text>
 
+            {/* Next Stop Notice Card when multiple orders exist */}
+            {hasMoreOrders && nextRemainingOrder && (
+              <View style={styles.nextStopNoticeCard}>
+                <View style={styles.nextStopNoticeTop}>
+                  <View style={styles.nextStopNoticePill}>
+                    <Text style={styles.nextStopNoticePillText}>
+                      UP NEXT: STOP {nextRemainingOrder.stopSequence}
+                    </Text>
+                  </View>
+                  <Text style={styles.nextStopNoticeDistance}>
+                    {nextRemainingOrder.distanceKm || 1.6} km away
+                  </Text>
+                </View>
+                <Text style={styles.nextStopNoticeName}>{nextRemainingOrder.customer.name}</Text>
+                <Text style={styles.nextStopNoticeAddress} numberOfLines={2}>
+                  📍 {nextRemainingOrder.customer.address}
+                </Text>
+              </View>
+            )}
+
             {/* Auto-redirect indicator */}
             <View style={styles.redirectCard}>
               <View style={styles.redirectHeaderRow}>
                 <View style={styles.pulseDot} />
-                <Text style={styles.redirectText}>Redirecting to home...</Text>
+                <Text style={styles.redirectText}>
+                  {hasMoreOrders
+                    ? `Opening Stop ${nextRemainingOrder?.stopSequence}: ${nextRemainingOrder?.customer?.name?.split(' ')[0]}...`
+                    : 'Redirecting to home...'}
+                </Text>
               </View>
               <View style={styles.progressTrack}>
                 <Animated.View
@@ -184,7 +233,11 @@ export function DeliverySuccessView({
                   ]}
                 />
               </View>
-              <Text style={styles.tapHelper}>Tap anywhere to continue immediately</Text>
+              <Text style={styles.tapHelper}>
+                {hasMoreOrders
+                  ? `Tap to continue to Stop ${nextRemainingOrder?.stopSequence} now →`
+                  : 'Tap anywhere to continue immediately'}
+              </Text>
             </View>
           </Animated.View>
         </View>
@@ -308,6 +361,49 @@ const styles = StyleSheet.create({
   boldOrderNum: {
     fontWeight: '800',
     color: Palette.ink,
+  },
+  nextStopNoticeCard: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#F8FAFC',
+    borderRadius: Radius.md,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    padding: Spacing.md,
+    marginTop: Spacing.md,
+  },
+  nextStopNoticeTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  nextStopNoticePill: {
+    backgroundColor: Palette.pastelPetal,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.xs,
+  },
+  nextStopNoticePillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: Palette.primary,
+  },
+  nextStopNoticeDistance: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Palette.muted,
+  },
+  nextStopNoticeName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: Palette.ink,
+    marginBottom: 2,
+  },
+  nextStopNoticeAddress: {
+    fontSize: 12,
+    color: Palette.muted,
+    lineHeight: 16,
   },
   redirectCard: {
     width: '100%',

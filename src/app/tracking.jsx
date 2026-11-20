@@ -46,15 +46,24 @@ export default function TrackingScreen() {
 
   useEffect(() => {
     loadAssignment();
-  }, [params.assignmentId]);
+  }, [params.assignmentId, params.orderId]);
 
   const loadAssignment = async () => {
     setLoading(true);
     const data = await OrdersService.getAssignmentById(params.assignmentId || 'A-072');
     setAssignment(data);
 
-    if (data && data.orders.length > 0) {
-      // Pick first non-delivered order
+    if (data && data.orders && data.orders.length > 0) {
+      // 1. Honor params.orderId if passed in URL
+      if (params.orderId) {
+        const found = data.orders.find((o) => o.id === params.orderId || o.orderNumber === params.orderId);
+        if (found) {
+          setSelectedOrderId(found.id);
+          setLoading(false);
+          return;
+        }
+      }
+      // 2. Pick first non-delivered order
       const firstActive = data.orders.find((o) => o.status !== 'delivered');
       setSelectedOrderId(firstActive ? firstActive.id : data.orders[0].id);
     }
@@ -169,6 +178,7 @@ export default function TrackingScreen() {
       <DeliverySuccessView
         assignment={assignment}
         successCelebration={successCelebration}
+        onContinue={handleContinueAfterSuccess}
       />
     );
   }
@@ -203,6 +213,54 @@ export default function TrackingScreen() {
             </Text>
           </View>
         </View>
+
+        {/* Multi-Stop Interactive Order Switcher */}
+        {assignment?.orders && assignment.orders.length > 1 && (
+          <View style={styles.stopSwitcherCard}>
+            <View style={styles.stopSwitcherHeader}>
+              <Text style={styles.stopSwitcherLabel}>DELIVERY STOPS ({assignment.orders.length})</Text>
+              <Text style={styles.stopSwitcherHint}>Tap any stop to view & deliver</Text>
+            </View>
+            <View style={styles.stopTabsRow}>
+              {assignment.orders.map((ord) => {
+                const isSelected = ord.id === selectedOrder?.id;
+                const isDelivered = ord.status === 'delivered';
+                const isAtDoorstep = ord.status === 'at_doorstep';
+                return (
+                  <Pressable
+                    key={ord.id}
+                    onPress={() => setSelectedOrderId(ord.id)}
+                    hitSlop={6}
+                    style={({ pressed }) => [
+                      styles.stopTabButton,
+                      isSelected && styles.stopTabButtonActive,
+                      isDelivered && styles.stopTabButtonDelivered,
+                      pressed && { opacity: 0.8 },
+                    ]}>
+                    <View style={styles.stopTabHeaderRow}>
+                      <View style={[styles.stopSeqPillSmall, isSelected && styles.stopSeqPillSmallActive]}>
+                        <Text style={[styles.stopSeqPillTextSmall, isSelected && styles.stopSeqPillTextSmallActive]}>
+                          Stop {ord.stopSequence}
+                        </Text>
+                      </View>
+                      <Badge
+                        label={isDelivered ? 'DELIVERED' : (isAtDoorstep ? 'AT DOOR' : (isSelected ? 'ACTIVE' : 'NEXT'))}
+                        variant={isDelivered ? 'completed' : (isSelected ? 'ongoing' : 'assigned')}
+                        size="xs"
+                      />
+                    </View>
+                    <Text style={[styles.stopTabCustomerName, isSelected && styles.stopTabCustomerNameActive]} numberOfLines={1}>
+                      {ord.customer.name}
+                    </Text>
+                    <Text style={styles.stopTabMeta} numberOfLines={1}>
+                      {ord.orderNumber} · {ord.dueTime}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
 
         {/* Real-Time Map with Live Rider Position */}
         <MapView
@@ -322,38 +380,49 @@ export default function TrackingScreen() {
           </View>
         </Card>
 
-        {/* Next Stop Preview Card from Figma */}
+        {/* Next Stop Interactive Preview Card */}
         {nextOrder && (() => {
           const nextZone = getOrderZone(nextOrder, assignment?.kitchen);
           return (
-            <Card variant="flat" padding="md" style={styles.nextStopCard}>
-              <View style={styles.nextStopHeader}>
-                <View style={styles.nextStopSeqBadge}>
-                  <Text style={styles.nextStopSeqText}>{nextOrder.stopSequence}</Text>
-                </View>
-                <View style={styles.nextStopTitleCol}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <Text style={[styles.nextStopTitle, Typography.bodyBold]}>
-                      Next: {nextOrder.customer.name}
-                    </Text>
-                    {nextZone && (
-                      <View
-                        style={[
-                          styles.orderZoneBadgeCompact,
-                          { backgroundColor: nextZone.bgColor, borderColor: nextZone.borderColor, paddingVertical: 1, paddingHorizontal: 6 },
-                        ]}>
-                        <Text style={[styles.orderZoneBadgeTextCompact, { color: nextZone.color, fontSize: 10 }]}>
-                          ◎ {nextZone.shortLabel}
-                        </Text>
-                      </View>
-                    )}
+            <Pressable
+              onPress={() => setSelectedOrderId(nextOrder.id)}
+              hitSlop={8}
+              style={({ pressed }) => [
+                styles.nextStopPressable,
+                pressed && { opacity: 0.8, transform: [{ scale: 0.99 }] },
+              ]}>
+              <Card variant="flat" padding="md" style={styles.nextStopCard}>
+                <View style={styles.nextStopHeader}>
+                  <View style={styles.nextStopSeqBadge}>
+                    <Text style={styles.nextStopSeqText}>{nextOrder.stopSequence}</Text>
                   </View>
-                  <Text style={styles.nextStopSub}>
-                    {nextOrder.orderNumber} · {nextOrder.customer.shortAddress} · Due {nextOrder.dueTime}
-                  </Text>
+                  <View style={styles.nextStopTitleCol}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <Text style={[styles.nextStopTitle, Typography.bodyBold]}>
+                        Next: {nextOrder.customer.name}
+                      </Text>
+                      {nextZone && (
+                        <View
+                          style={[
+                            styles.orderZoneBadgeCompact,
+                            { backgroundColor: nextZone.bgColor, borderColor: nextZone.borderColor, paddingVertical: 1, paddingHorizontal: 6 },
+                          ]}>
+                          <Text style={[styles.orderZoneBadgeTextCompact, { color: nextZone.color, fontSize: 10 }]}>
+                            ◎ {nextZone.shortLabel}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={styles.nextStopSub}>
+                      {nextOrder.orderNumber} · {nextOrder.customer.shortAddress} · Due {nextOrder.dueTime}
+                    </Text>
+                  </View>
+                  <View style={styles.nextStopSwitchActionPill}>
+                    <Text style={styles.nextStopSwitchActionText}>Deliver Stop {nextOrder.stopSequence} →</Text>
+                  </View>
                 </View>
-              </View>
-            </Card>
+              </Card>
+            </Pressable>
           );
         })()}
       </View>
@@ -427,7 +496,92 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.md,
+    paddingBottom: 150, // Adequate clearance for bottom tabs navigation bar
+  },
+  stopSwitcherCard: {
+    backgroundColor: Palette.white,
+    borderRadius: Radius.md,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    ...Shadows.card,
+  },
+  stopSwitcherHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  stopSwitcherLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: Palette.muted,
+    letterSpacing: 0.5,
+  },
+  stopSwitcherHint: {
+    fontSize: 11,
+    color: Palette.primary,
+    fontWeight: '700',
+  },
+  stopTabsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  stopTabButton: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+    borderRadius: Radius.sm,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    padding: 10,
+    cursor: 'pointer',
+  },
+  stopTabButtonActive: {
+    backgroundColor: Palette.pastelPetal,
+    borderColor: Palette.primary,
+  },
+  stopTabButtonDelivered: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  stopTabHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  stopSeqPillSmall: {
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radius.xs,
+  },
+  stopSeqPillSmallActive: {
+    backgroundColor: Palette.primary,
+  },
+  stopSeqPillTextSmall: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#475569',
+  },
+  stopSeqPillTextSmallActive: {
+    color: Palette.white,
+  },
+  stopTabCustomerName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Palette.ink,
+    marginTop: 2,
+  },
+  stopTabCustomerNameActive: {
+    color: Palette.primary,
+    fontWeight: '800',
+  },
+  stopTabMeta: {
+    fontSize: 11,
+    color: Palette.muted,
+    marginTop: 2,
   },
   telemetryBar: {
     flexDirection: 'row',
@@ -565,9 +719,14 @@ const styles = StyleSheet.create({
     color: Palette.primary,
     fontWeight: '700',
   },
+  nextStopPressable: {
+    marginBottom: Spacing.xl,
+    cursor: 'pointer',
+  },
   nextStopCard: {
     backgroundColor: Palette.white,
-    marginBottom: Spacing.xl,
+    borderColor: '#FFCAE4',
+    borderWidth: 1.5,
   },
   nextStopHeader: {
     flexDirection: 'row',
@@ -597,6 +756,19 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     color: Palette.muted,
     marginTop: 2,
+  },
+  nextStopSwitchActionPill: {
+    backgroundColor: Palette.pastelPetal,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: '#FFB8DC',
+  },
+  nextStopSwitchActionText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: Palette.primary,
   },
   // Modal styles
   modalBackdrop: {

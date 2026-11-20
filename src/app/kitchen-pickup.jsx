@@ -87,6 +87,24 @@ export default function KitchenPickupScreen() {
     });
   };
 
+  const handleSelectAll = () => {
+    if (!assignment || !assignment.orders) return;
+    const shouldSelectAll = assignment.orders.some((o) => !o.bagChecked);
+    setErrorMessage('');
+    setAssignment((prev) => {
+      if (!prev || !prev.orders) return prev;
+      return {
+        ...prev,
+        orders: prev.orders.map((o) => ({ ...o, bagChecked: shouldSelectAll })),
+      };
+    });
+    assignment.orders.forEach((o) => {
+      if (o.bagChecked !== shouldSelectAll) {
+        OrdersService.toggleOrderBagCheck(assignment.id, o.id).catch(() => {});
+      }
+    });
+  };
+
   const handleOpenGps = () => {
     const query = encodeURIComponent(`${kitchenToUse?.name || 'Green Table Kitchen'}, ${kitchenToUse?.address || kitchenToUse?.location}`);
     Linking.openURL(`https://maps.google.com/?q=${query}`).catch(() => {
@@ -270,9 +288,22 @@ export default function KitchenPickupScreen() {
 
             {/* Checklist of Orders - Rider can pick 1 or 2 */}
             <View style={styles.checklistSection}>
-              <Text style={styles.choiceHeading}>
-                SELECT ORDERS TO COLLECT (RIDER'S CHOICE):
-              </Text>
+              <View style={styles.checklistTitleRow}>
+                <Text style={styles.choiceHeading}>
+                  SELECT ORDERS TO COLLECT:
+                </Text>
+                <Pressable
+                  onPress={handleSelectAll}
+                  hitSlop={8}
+                  style={({ pressed }) => [
+                    styles.selectAllBtn,
+                    pressed && { opacity: 0.7 },
+                  ]}>
+                  <Text style={styles.selectAllText}>
+                    {checkedCount === assignment.orders.length ? 'Deselect all' : 'Select both bags ✓'}
+                  </Text>
+                </Pressable>
+              </View>
 
               {assignment.orders.map((ord) => {
                 const ordZone = getOrderZone(ord, kitchenToUse);
@@ -505,11 +536,31 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
     marginBottom: Spacing.md,
   },
+  checklistTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
   choiceHeading: {
     fontSize: 11,
     fontWeight: '800',
     color: Palette.muted,
     letterSpacing: 0.8,
+  },
+  selectAllBtn: {
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: Radius.xs,
+    backgroundColor: Palette.pastelPetal,
+    borderWidth: 1,
+    borderColor: '#FFB8DC',
+    cursor: 'pointer',
+  },
+  selectAllText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: Palette.primary,
   },
   orderCheckCard: {
     backgroundColor: Palette.white,
