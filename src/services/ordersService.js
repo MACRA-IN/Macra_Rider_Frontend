@@ -73,6 +73,15 @@ export const OrdersService = {
   },
 
   async toggleOrderBagCheck(assignmentId, orderId) {
+    // 1. Instantly update in-memory assignment state for 0ms lag
+    const assignment = assignmentsState.find((a) => a.id === assignmentId);
+    if (assignment) {
+      const order = assignment.orders.find((o) => o.id === orderId);
+      if (order) {
+        order.bagChecked = !order.bagChecked;
+      }
+    }
+
     try {
       const res = await ApiClient.deliveries.toggleOrderBagCheck(assignmentId, orderId);
       if (res) {
@@ -84,14 +93,7 @@ export const OrdersService = {
       // Fallback
     }
 
-    const assignment = assignmentsState.find((a) => a.id === assignmentId);
-    if (!assignment) return null;
-
-    const order = assignment.orders.find((o) => o.id === orderId);
-    if (order) {
-      order.bagChecked = !order.bagChecked;
-    }
-    return JSON.parse(JSON.stringify(assignment));
+    return assignment ? JSON.parse(JSON.stringify(assignment)) : null;
   },
 
   async confirmKitchenPickup(assignmentId) {

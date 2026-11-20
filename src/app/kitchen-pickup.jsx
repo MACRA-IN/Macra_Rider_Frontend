@@ -67,10 +67,24 @@ export default function KitchenPickupScreen() {
     );
   }, [assignment, coords, suburb, city, address]);
 
-  const handleToggleCheck = async (orderId) => {
+  const handleToggleCheck = (orderId) => {
+    if (!assignment) return;
     setErrorMessage('');
-    const updated = await OrdersService.toggleOrderBagCheck(assignment.id, orderId);
-    setAssignment(updated);
+    // 1. Optimistic UI update: instantly update state in memory for 0ms visual delay
+    setAssignment((prev) => {
+      if (!prev || !prev.orders) return prev;
+      return {
+        ...prev,
+        orders: prev.orders.map((o) =>
+          o.id === orderId ? { ...o, bagChecked: !o.bagChecked } : o
+        ),
+      };
+    });
+
+    // 2. Sync with background service without blocking UI
+    OrdersService.toggleOrderBagCheck(assignment.id, orderId).catch((err) => {
+      console.warn('Failed to sync bag check in background:', err);
+    });
   };
 
   const handleOpenGps = () => {
@@ -303,7 +317,12 @@ export default function KitchenPickupScreen() {
 
                     <Pressable
                       onPress={() => handleToggleCheck(ord.id)}
-                      style={[styles.checkboxRow, ord.bagChecked && styles.checkboxRowChecked]}>
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      style={({ pressed }) => [
+                        styles.checkboxRow,
+                        ord.bagChecked && styles.checkboxRowChecked,
+                        pressed && { opacity: 0.7 },
+                      ]}>
                       <View
                         style={[
                           styles.checkboxSquare,
@@ -548,12 +567,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     marginTop: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     borderRadius: Radius.sm,
     backgroundColor: '#FAFCFA',
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: Palette.line,
+    cursor: 'pointer',
+    userSelect: 'none',
   },
   checkboxRowChecked: {
     backgroundColor: Palette.pastelPetal,
