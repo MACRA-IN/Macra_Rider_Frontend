@@ -11,7 +11,11 @@
       "icon": "./assets/expo.icon",
       "supportsTablet": false,
       "infoPlist": {
-        "UIBackgroundModes": ["location", "fetch", "remote-notification"],
+        "UIBackgroundModes": [
+          "location",
+          "fetch",
+          "remote-notification"
+        ],
         "NSLocationWhenInUseUsageDescription": "Macra Rider requires real-time location to route pickups and track deliveries.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Macra Rider requires real-time background location to track shift delivery progress.",
         "NSLocationAlwaysUsageDescription": "Macra Rider requires background location to track orders during your active shift."
@@ -66,7 +70,9 @@
           "icon": "./assets/images/icon.png",
           "color": "#FF2B85"
         }
-      ]
+      ],
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
