@@ -27,14 +27,19 @@ import { NotificationsService } from '@/services/notificationsService';
 export default function NotificationsScreen() {
   const router = useRouter();
 
-  const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [notifications, setNotifications] = useState(() => NotificationsService.getCachedNotifications());
+  const [loading, setLoading] = useState(() => !NotificationsService.getCachedNotifications()?.length);
 
   const loadNotifications = async () => {
-    setLoading(true);
-    const data = await NotificationsService.getNotifications();
-    setNotifications(data);
-    setLoading(false);
+    if (notifications.length === 0) {
+      setLoading(true);
+    }
+    try {
+      const data = await NotificationsService.getNotifications();
+      setNotifications(data);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {

@@ -569,8 +569,8 @@ export const LocationService = {
 
   /**
    * Real-time Internet Geolocation Bootstrap:
-   * Uses public internet geolocation (geojs.io / ipwho.is) to immediately acquire the user's
-   * genuine location without waiting for device GPS satellite fixes.
+   * Uses public internet geolocation (geojs.io / ipwho.is) with fast 2s timeout
+   * to immediately acquire the genuine location without stalling on slow 3G/4G networks.
    */
   async initInternetGeolocation() {
     try {
@@ -579,10 +579,23 @@ export const LocationService = {
       let city = '';
       let region = '';
 
+      const fetchWithTimeout = async (url, ms = 2000) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), ms);
+        try {
+          const res = await fetch(url, { signal: controller.signal });
+          clearTimeout(timer);
+          return res;
+        } catch (e) {
+          clearTimeout(timer);
+          return null;
+        }
+      };
+
       // 1. Try geojs.io (Fast, free, reliable)
       try {
-        const res = await fetch('https://get.geojs.io/v1/ip/geo.json');
-        if (res.ok) {
+        const res = await fetchWithTimeout('https://get.geojs.io/v1/ip/geo.json', 2000);
+        if (res && res.ok) {
           const data = await res.json();
           lat = parseFloat(data.latitude);
           lng = parseFloat(data.longitude);
@@ -594,8 +607,8 @@ export const LocationService = {
       // 2. Fallback to ipwho.is if geojs was blocked
       if (!lat || !lng) {
         try {
-          const res = await fetch('https://ipwho.is/');
-          if (res.ok) {
+          const res = await fetchWithTimeout('https://ipwho.is/', 2000);
+          if (res && res.ok) {
             const data = await res.json();
             if (data.success && data.latitude && data.longitude) {
               lat = parseFloat(data.latitude);
@@ -661,14 +674,22 @@ export const LocationService = {
     lastGeocodedCoords = { latitude: lat, longitude: lng };
     lastGeocodedTime = now;
 
+    const fetchFast = async (url, ms = 2000) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), ms);
+      try {
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        return res;
+      } catch (e) {
+        clearTimeout(timer);
+        return null;
+      }
+    };
+
     // 1. Try local backend high-accuracy reverse-geocoder (server-side Nominatim with zero CORS restrictions & caching)
     try {
-      let backendRes;
-      try {
-        backendRes = await fetch(`${API_BASE_URL}/maps/reverse-geocode?lat=${lat}&lng=${lng}`);
-      } catch {
-        // fallback
-      }
+      let backendRes = await fetchFast(`${API_BASE_URL}/maps/reverse-geocode?lat=${lat}&lng=${lng}`, 1500);
       if (backendRes && backendRes.ok) {
         const json = await backendRes.json();
         const data = json.data;
@@ -701,8 +722,8 @@ export const LocationService = {
 
     // 2. High-precision Photon geocoder (OpenStreetMap-powered, CORS enabled for browsers, returns street, locality, district)
     try {
-      const photonRes = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}`);
-      if (photonRes.ok) {
+      const photonRes = await fetchFast(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}`, 2000);
+      if (photonRes && photonRes.ok) {
         const pData = await photonRes.json();
         const feat = pData?.features?.[0]?.properties;
         if (feat) {
@@ -746,8 +767,8 @@ export const LocationService = {
     // 3. Try BigDataCloud CORS-compliant free client reverse geocoder (Designed for web browsers)
     try {
       const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`;
-      const res = await fetch(bdcUrl);
-      if (res.ok) {
+      const res = await fetchFast(bdcUrl, 2000);
+      if (res && res.ok) {
         const data = await res.json();
         if (data) {
           const locality = data.locality || '';

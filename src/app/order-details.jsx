@@ -29,18 +29,24 @@ export default function OrderDetailsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
 
-  const [assignment, setAssignment] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const targetId = params.assignmentId || 'A-072';
+  const [assignment, setAssignment] = useState(() => OrdersService.getCachedAssignmentById(targetId));
+  const [loading, setLoading] = useState(() => !OrdersService.getCachedAssignmentById(targetId));
 
   useEffect(() => {
     loadAssignment();
   }, [params.assignmentId]);
 
   const loadAssignment = async () => {
-    setLoading(true);
-    const data = await OrdersService.getAssignmentById(params.assignmentId || 'A-072');
-    setAssignment(data);
-    setLoading(false);
+    if (!assignment) {
+      setLoading(true);
+    }
+    try {
+      const data = await OrdersService.getAssignmentById(targetId);
+      if (data) setAssignment(data);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleCallKitchen = () => {

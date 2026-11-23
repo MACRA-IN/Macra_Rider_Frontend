@@ -34,9 +34,21 @@ export default function TrackingScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
 
-  const [assignment, setAssignment] = useState(null);
-  const [selectedOrderId, setSelectedOrderId] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const targetAssignmentId = params.assignmentId || 'A-072';
+  const [assignment, setAssignment] = useState(() => OrdersService.getCachedAssignmentById(targetAssignmentId));
+  const [selectedOrderId, setSelectedOrderId] = useState(() => {
+    const cached = OrdersService.getCachedAssignmentById(targetAssignmentId);
+    if (cached?.orders?.length > 0) {
+      if (params.orderId) {
+        const found = cached.orders.find((o) => o.id === params.orderId || o.orderNumber === params.orderId);
+        if (found) return found.id;
+      }
+      const firstActive = cached.orders.find((o) => o.status !== 'delivered');
+      return firstActive ? firstActive.id : cached.orders[0].id;
+    }
+    return null;
+  });
+  const [loading, setLoading] = useState(() => !OrdersService.getCachedAssignmentById(targetAssignmentId));
   const [showHandoverModal, setShowHandoverModal] = useState(false);
   const [submittingHandover, setSubmittingHandover] = useState(false);
   const [successCelebration, setSuccessCelebration] = useState(null);
@@ -49,25 +61,28 @@ export default function TrackingScreen() {
   }, [params.assignmentId, params.orderId]);
 
   const loadAssignment = async () => {
-    setLoading(true);
-    const data = await OrdersService.getAssignmentById(params.assignmentId || 'A-072');
-    setAssignment(data);
-
-    if (data && data.orders && data.orders.length > 0) {
-      // 1. Honor params.orderId if passed in URL
-      if (params.orderId) {
-        const found = data.orders.find((o) => o.id === params.orderId || o.orderNumber === params.orderId);
-        if (found) {
-          setSelectedOrderId(found.id);
-          setLoading(false);
-          return;
+    if (!assignment) {
+      setLoading(true);
+    }
+    try {
+      const data = await OrdersService.getAssignmentById(targetAssignmentId);
+      if (data) {
+        setAssignment(data);
+        if (data.orders && data.orders.length > 0 && !selectedOrderId) {
+          if (params.orderId) {
+            const found = data.orders.find((o) => o.id === params.orderId || o.orderNumber === params.orderId);
+            if (found) {
+              setSelectedOrderId(found.id);
+              return;
+            }
+          }
+          const firstActive = data.orders.find((o) => o.status !== 'delivered');
+          setSelectedOrderId(firstActive ? firstActive.id : data.orders[0].id);
         }
       }
-      // 2. Pick first non-delivered order
-      const firstActive = data.orders.find((o) => o.status !== 'delivered');
-      setSelectedOrderId(firstActive ? firstActive.id : data.orders[0].id);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleCallCustomer = (phone) => {

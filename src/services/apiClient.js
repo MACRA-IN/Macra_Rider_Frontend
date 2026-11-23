@@ -102,7 +102,25 @@ export const ensureAuthToken = async () => {
   return null;
 };
 
+// Fast in-memory cache for GET requests to optimize low-bandwidth (3G/4G) mobile performance
+const getCache = new Map();
+const GET_CACHE_TTL_MS = 15000;
+
+export const clearApiCache = () => {
+  getCache.clear();
+};
+
 async function request(endpoint, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const cacheKey = `${method}:${endpoint}`;
+
+  if (method === 'GET' && !options.forceRefresh) {
+    const cached = getCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < GET_CACHE_TTL_MS) {
+      return cached.data;
+    }
+  }
+
   // If not authenticated and hitting a protected endpoint, auto-bootstrap token in dev
   if (!getAuthToken() && !endpoint.startsWith('/auth/')) {
     await ensureAuthToken();
@@ -138,9 +156,21 @@ async function request(endpoint, options = {}) {
       throw err;
     }
 
+    if (method === 'GET') {
+      getCache.set(cacheKey, { data: json.data, timestamp: Date.now() });
+    } else {
+      // Clear cache on write operations to keep state consistent
+      getCache.clear();
+    }
+
     return json.data;
   } catch (err) {
     clearTimeout(timer);
+    // In low bandwidth 3G/4G or offline, return stale cached data if available
+    if (method === 'GET') {
+      const stale = getCache.get(cacheKey);
+      if (stale) return stale.data;
+    }
     throw err;
   }
 }

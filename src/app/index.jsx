@@ -37,9 +37,15 @@ export default function DashboardScreen() {
   const router = useRouter();
   const { isAuthenticated, hasSeenSplash, rider } = useAuth();
 
-  const [activeAssignment, setActiveAssignment] = useState(null);
+  const [activeAssignment, setActiveAssignment] = useState(() => {
+    const cached = OrdersService.getCachedAssignments();
+    return cached && cached.length > 0 ? cached[0] : null;
+  });
   const [isOnline, setIsOnline] = useState(true);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => {
+    const cached = OrdersService.getCachedAssignments();
+    return !(cached && cached.length > 0);
+  });
   const [statusToast, setStatusToast] = useState('');
   const [showLocationModal, setShowLocationModal] = useState(false);
 
@@ -60,10 +66,17 @@ export default function DashboardScreen() {
   };
 
   const loadAssignment = async () => {
-    setLoading(true);
-    const all = await OrdersService.getAssignments();
-    setActiveAssignment(all[0] || null);
-    setLoading(false);
+    if (!activeAssignment) {
+      setLoading(true);
+    }
+    try {
+      const all = await OrdersService.getAssignments();
+      if (all && all.length > 0) {
+        setActiveAssignment(all[0]);
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   const kitchenToUse = useMemo(() => {

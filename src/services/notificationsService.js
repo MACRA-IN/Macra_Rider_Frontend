@@ -33,6 +33,10 @@ const initialNotifications = [
 let notifsState = JSON.parse(JSON.stringify(initialNotifications));
 
 export const NotificationsService = {
+  getCachedNotifications() {
+    return JSON.parse(JSON.stringify(notifsState));
+  },
+
   async getNotifications() {
     try {
       const res = await ApiClient.notifications.getNotifications();

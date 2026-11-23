@@ -32,9 +32,13 @@ export default function KitchenPickupScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
 
-  const [assignment, setAssignment] = useState(null);
-  const [hasArrived, setHasArrived] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const targetId = params.assignmentId || 'A-072';
+  const [assignment, setAssignment] = useState(() => OrdersService.getCachedAssignmentById(targetId));
+  const [hasArrived, setHasArrived] = useState(() => {
+    const cached = OrdersService.getCachedAssignmentById(targetId);
+    return cached?.status === 'arrived_at_kitchen' || cached?.status === 'ongoing';
+  });
+  const [loading, setLoading] = useState(() => !OrdersService.getCachedAssignmentById(targetId));
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -46,10 +50,20 @@ export default function KitchenPickupScreen() {
   }, [params.assignmentId]);
 
   const loadAssignment = async () => {
-    setLoading(true);
-    const data = await OrdersService.getAssignmentById(params.assignmentId || 'A-072');
-    setAssignment(data);
-    setLoading(false);
+    if (!assignment) {
+      setLoading(true);
+    }
+    try {
+      const data = await OrdersService.getAssignmentById(targetId);
+      if (data) {
+        setAssignment(data);
+        if (data.status === 'arrived_at_kitchen' || data.status === 'ongoing') {
+          setHasArrived(true);
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   const kitchenToUse = useMemo(() => {

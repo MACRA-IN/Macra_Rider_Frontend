@@ -42,8 +42,11 @@ export default function OrdersScreen() {
   const bottomBarPadding = Math.max(insets.bottom, 10) + 68;
 
   const [activeTab, setActiveTab] = useState(params.tab || 'assigned');
-  const [assignments, setAssignments] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [assignments, setAssignments] = useState(() => OrdersService.getCachedAssignments());
+  const [loading, setLoading] = useState(() => {
+    const cached = OrdersService.getCachedAssignments();
+    return !(cached && cached.length > 0);
+  });
 
   useEffect(() => {
     if (params.tab) {
@@ -52,10 +55,15 @@ export default function OrdersScreen() {
   }, [params.tab]);
 
   const loadData = async () => {
-    setLoading(true);
-    const data = await OrdersService.getAssignments();
-    setAssignments(data);
-    setLoading(false);
+    if (assignments.length === 0) {
+      setLoading(true);
+    }
+    try {
+      const data = await OrdersService.getAssignments();
+      setAssignments(data);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {

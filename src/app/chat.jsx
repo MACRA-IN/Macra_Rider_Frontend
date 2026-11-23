@@ -31,9 +31,9 @@ export default function ChatScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
 
-  const [conversations, setConversations] = useState([]);
-  const [activeConvId, setActiveConvId] = useState('conv-ananya');
-  const [loading, setLoading] = useState(true);
+  const [conversations, setConversations] = useState(() => ChatService.getCachedConversations());
+  const [activeConvId, setActiveConvId] = useState(params.orderId === 'ord-1043' ? 'conv-rahul' : 'conv-ananya');
+  const [loading, setLoading] = useState(() => !ChatService.getCachedConversations()?.length);
   const [inputText, setInputText] = useState('');
 
   const flatListRef = useRef(null);
@@ -54,16 +54,21 @@ export default function ChatScreen() {
   }, [params.orderId]);
 
   const loadConversations = async () => {
-    setLoading(true);
-    const data = await ChatService.getConversations();
-    setConversations(data);
-
-    if (params.orderId === 'ord-1043') {
-      setActiveConvId('conv-rahul');
-    } else {
-      setActiveConvId('conv-ananya');
+    if (conversations.length === 0) {
+      setLoading(true);
     }
-    setLoading(false);
+    try {
+      const data = await ChatService.getConversations();
+      setConversations(data);
+
+      if (params.orderId === 'ord-1043') {
+        setActiveConvId('conv-rahul');
+      } else {
+        setActiveConvId('conv-ananya');
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   const activeConv =

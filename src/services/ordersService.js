@@ -1,18 +1,59 @@
 import { initialAssignments } from './mockOrdersData';
 import { ApiClient } from './apiClient';
 
-let assignmentsState = JSON.parse(JSON.stringify(initialAssignments));
+const STORAGE_KEY = 'macra_assignments_cache';
+
+const loadPersistedAssignments = () => {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const stored = window.localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch {}
+  }
+  return JSON.parse(JSON.stringify(initialAssignments));
+};
+
+let assignmentsState = loadPersistedAssignments();
+
+const saveAssignmentsState = (state) => {
+  assignmentsState = state;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {}
+  }
+};
 
 export const OrdersService = {
+  /**
+   * Synchronous cached getters for 0ms instant first render on 3G/4G
+   */
+  getCachedAssignments() {
+    return JSON.parse(JSON.stringify(assignmentsState));
+  },
+
+  getCachedAssignmentById(id) {
+    if (!id && assignmentsState.length > 0) {
+      return JSON.parse(JSON.stringify(assignmentsState[0]));
+    }
+    const found = assignmentsState.find((a) => a.id === id);
+    return found ? JSON.parse(JSON.stringify(found)) : (assignmentsState[0] ? JSON.parse(JSON.stringify(assignmentsState[0])) : null);
+  },
+
   async getAssignments() {
     try {
       const res = await ApiClient.assignments.list();
       if (res && res.items && res.items.length > 0) {
-        assignmentsState = res.items;
+        saveAssignmentsState(res.items);
         return JSON.parse(JSON.stringify(res.items));
       }
     } catch {
-      // Fallback to local state if backend is offline
+      // Fallback to local state if backend is offline or slow
     }
     return JSON.parse(JSON.stringify(assignmentsState));
   },
@@ -20,12 +61,21 @@ export const OrdersService = {
   async getAssignmentById(id) {
     try {
       const res = await ApiClient.assignments.getById(id);
-      if (res) return JSON.parse(JSON.stringify(res));
+      if (res) {
+        const idx = assignmentsState.findIndex((a) => a.id === id);
+        if (idx !== -1) {
+          assignmentsState[idx] = res;
+        } else {
+          assignmentsState.push(res);
+        }
+        saveAssignmentsState(assignmentsState);
+        return JSON.parse(JSON.stringify(res));
+      }
     } catch {
       // Fallback
     }
     const found = assignmentsState.find((a) => a.id === id);
-    return found ? JSON.parse(JSON.stringify(found)) : null;
+    return found ? JSON.parse(JSON.stringify(found)) : (assignmentsState[0] ? JSON.parse(JSON.stringify(assignmentsState[0])) : null);
   },
 
   async acceptAssignment(id) {
@@ -34,6 +84,7 @@ export const OrdersService = {
       if (res) {
         const idx = assignmentsState.findIndex((a) => a.id === id);
         if (idx !== -1) assignmentsState[idx] = res;
+        saveAssignmentsState(assignmentsState);
         return JSON.parse(JSON.stringify(res));
       }
     } catch {
@@ -48,6 +99,7 @@ export const OrdersService = {
           o.status = 'ready';
         }
       });
+      saveAssignmentsState(assignmentsState);
     }
     return assignment ? JSON.parse(JSON.stringify(assignment)) : null;
   },
@@ -58,6 +110,7 @@ export const OrdersService = {
       if (res) {
         const idx = assignmentsState.findIndex((a) => a.id === assignmentId);
         if (idx !== -1) assignmentsState[idx] = res;
+        saveAssignmentsState(assignmentsState);
         return JSON.parse(JSON.stringify(res));
       }
     } catch {
@@ -68,6 +121,7 @@ export const OrdersService = {
     if (assignment) {
       assignment.status = 'arrived_at_kitchen';
       assignment.arrivedAtKitchenAt = new Date().toISOString();
+      saveAssignmentsState(assignmentsState);
     }
     return assignment ? JSON.parse(JSON.stringify(assignment)) : null;
   },
@@ -79,6 +133,7 @@ export const OrdersService = {
       const order = assignment.orders.find((o) => o.id === orderId);
       if (order) {
         order.bagChecked = !order.bagChecked;
+        saveAssignmentsState(assignmentsState);
       }
     }
 
@@ -87,6 +142,7 @@ export const OrdersService = {
       if (res) {
         const idx = assignmentsState.findIndex((a) => a.id === assignmentId);
         if (idx !== -1) assignmentsState[idx] = res;
+        saveAssignmentsState(assignmentsState);
         return JSON.parse(JSON.stringify(res));
       }
     } catch {
@@ -107,6 +163,7 @@ export const OrdersService = {
       if (res && res.success) {
         const idx = assignmentsState.findIndex((a) => a.id === assignmentId);
         if (idx !== -1) assignmentsState[idx] = res.assignment;
+        saveAssignmentsState(assignmentsState);
         return {
           success: true,
           pickedCount: res.pickedCount,
@@ -145,6 +202,7 @@ export const OrdersService = {
     selectedOrders.forEach((o) => {
       o.status = 'ongoing';
     });
+    saveAssignmentsState(assignmentsState);
 
     return {
       success: true,
@@ -159,6 +217,7 @@ export const OrdersService = {
       if (res && res.assignment) {
         const idx = assignmentsState.findIndex((a) => a.id === assignmentId);
         if (idx !== -1) assignmentsState[idx] = res.assignment;
+        saveAssignmentsState(assignmentsState);
         return JSON.parse(JSON.stringify(res.assignment));
       }
     } catch {
@@ -171,6 +230,7 @@ export const OrdersService = {
     const order = assignment.orders.find((o) => o.id === orderId);
     if (order) {
       order.status = 'at_doorstep';
+      saveAssignmentsState(assignmentsState);
     }
     return JSON.parse(JSON.stringify(assignment));
   },
@@ -181,6 +241,7 @@ export const OrdersService = {
       if (res && res.success) {
         const idx = assignmentsState.findIndex((a) => a.id === assignmentId);
         if (idx !== -1) assignmentsState[idx] = res.assignment;
+        saveAssignmentsState(assignmentsState);
         return {
           success: true,
           order: JSON.parse(JSON.stringify(res.order)),
@@ -209,6 +270,7 @@ export const OrdersService = {
       assignment.status = 'completed';
       assignment.completedAt = '12:56 PM';
     }
+    saveAssignmentsState(assignmentsState);
 
     return {
       success: true,
@@ -219,6 +281,6 @@ export const OrdersService = {
   },
 
   resetMockState() {
-    assignmentsState = JSON.parse(JSON.stringify(initialAssignments));
+    saveAssignmentsState(JSON.parse(JSON.stringify(initialAssignments)));
   },
 };

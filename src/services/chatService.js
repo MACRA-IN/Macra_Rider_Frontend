@@ -4,6 +4,10 @@ import { ApiClient } from './apiClient';
 let conversationsState = JSON.parse(JSON.stringify(mockConversationsData));
 
 export const ChatService = {
+  getCachedConversations() {
+    return JSON.parse(JSON.stringify(conversationsState));
+  },
+
   async getConversations() {
     try {
       const res = await ApiClient.chat.getConversations();
