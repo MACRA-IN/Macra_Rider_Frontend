@@ -75,19 +75,30 @@ export const ensureAuthToken = async () => {
     if (devLoginPromise) return devLoginPromise;
     devLoginPromise = (async () => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2000);
+      const timer = setTimeout(() => controller.abort(), 2500);
       try {
-        const response = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
+        const otpRes = await fetch(`${API_BASE_URL}/auth/request-otp`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phoneNumber: '9876543210', otp: '123456' }),
+          body: JSON.stringify({ phoneNumber: '9876543210' }),
           signal: controller.signal,
         });
-        clearTimeout(timer);
-        const data = await response.json();
-        if (data?.data?.tokens?.accessToken) {
-          setAuthToken(data.data.tokens.accessToken);
-          return data.data.tokens.accessToken;
+        const otpData = await otpRes.json().catch(() => ({}));
+        const code = otpData?.data?.otp || otpData?.data?.demoOtp;
+
+        if (code) {
+          const response = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phoneNumber: '9876543210', otp: code }),
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+          const data = await response.json().catch(() => ({}));
+          if (data?.data?.tokens?.accessToken) {
+            setAuthToken(data.data.tokens.accessToken);
+            return data.data.tokens.accessToken;
+          }
         }
       } catch (e) {
         clearTimeout(timer);

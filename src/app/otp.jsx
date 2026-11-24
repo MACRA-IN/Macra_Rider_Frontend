@@ -127,9 +127,11 @@ export default function OtpScreen() {
         <Card variant="flat" padding="md" style={styles.formCard}>
           <View style={styles.cardHeaderRow}>
             <Text style={[styles.codeLabel, Typography.label]}>Verification code</Text>
-            <Pressable onPress={handleAutoFillDemo}>
-              <Badge label={`TAP TO FILL DEMO: ${demoOtp}`} variant="accepted" size="sm" />
-            </Pressable>
+            {demoOtp ? (
+              <Pressable onPress={handleAutoFillDemo}>
+                <Badge label={`TERMINAL OTP: ${demoOtp}`} variant="accepted" size="sm" />
+              </Pressable>
+            ) : null}
           </View>
 
           {/* Upgraded 6-Digit Visual OTP Input */}
@@ -147,7 +149,7 @@ export default function OtpScreen() {
             <Text style={styles.errorText}>{error}</Text>
           ) : (
             <View style={styles.helperRow}>
-              <Text style={styles.expiryHelper}>Your code is valid for 5 minutes.</Text>
+              <Text style={styles.expiryHelper}>Check server terminal for OTP · Valid for 10 min</Text>
               {otpValue.length > 0 && (
                 <Pressable onPress={handleClear}>
                   <Text style={styles.clearText}>Clear</Text>

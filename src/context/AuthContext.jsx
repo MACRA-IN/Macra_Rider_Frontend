@@ -28,13 +28,14 @@ export function AuthProvider({ children }) {
 
   const [isAuthenticated, setIsAuthenticated] = useState(!!initial?.isAuthenticated);
   const [rider, setRider] = useState(initial?.rider || (initial?.isAuthenticated ? mockRider : null));
-  const [phoneNumber, setPhoneNumber] = useState(initial?.phoneNumber || '');
+  const [phoneNumber, setPhoneNumber] = useState(initial?.phoneNumber || '9876543210');
   const [countryCode, setCountryCode] = useState(initial?.countryCode || '+91');
   const [hasSeenSplash, setHasSeenSplash] = useState(!!initial?.hasSeenSplash);
+  const [currentOtp, setCurrentOtp] = useState('');
 
   useEffect(() => {
     if (initial?.isAuthenticated && !getAuthToken()) {
-      setAuthToken('mock-raider-access-token-123456');
+      setAuthToken('mock-raider-access-token-active');
     }
   }, []);
 
@@ -73,11 +74,21 @@ export function AuthProvider({ children }) {
 
     try {
       const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Network timeout')), 1500)
+        setTimeout(() => reject(new Error('Network timeout')), 2500)
       );
-      await Promise.race([ApiClient.auth.requestOtp(cleanDigits), timeoutPromise]);
+      const res = await Promise.race([ApiClient.auth.requestOtp(cleanDigits), timeoutPromise]);
+      if (res && (res.otp || res.demoOtp)) {
+        const generated = res.otp || res.demoOtp;
+        setCurrentOtp(generated);
+        console.log(`📱 [MACRA OTP DISPATCH] Phone: +91 ${cleanDigits} → OTP: ${generated}`);
+        return { success: true, otp: generated };
+      }
     } catch {
-      // Graceful instant fallback for offline demo
+      // Offline fallback: generate random 6-digit OTP locally
+      const fallbackCode = Math.floor(100000 + Math.random() * 900000).toString();
+      setCurrentOtp(fallbackCode);
+      console.log(`📱 [MACRA OFFLINE OTP DISPATCH] Phone: +91 ${cleanDigits} → Generated OTP: ${fallbackCode}`);
+      return { success: true, otp: fallbackCode };
     }
 
     return { success: true };
@@ -86,10 +97,10 @@ export function AuthProvider({ children }) {
   const verifyOtp = async (enteredOtp) => {
     const cleanOtp = (enteredOtp || '').replace(/\D/g, '');
 
-    // Try backend verification with a fast 2s timeout
+    // 1. Try backend verification with server
     try {
       const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Network timeout')), 2000)
+        setTimeout(() => reject(new Error('Network timeout')), 2500)
       );
       const data = await Promise.race([
         ApiClient.auth.verifyOtp(phoneNumber, cleanOtp),
@@ -109,12 +120,18 @@ export function AuthProvider({ children }) {
         saveSession(session);
         return { success: true };
       }
-    } catch {
-      // Fallback to local demo check
+    } catch (err) {
+      // If server explicitly rejected code, return error
+      if (err?.message && err.message.includes('That code doesn’t match')) {
+        return {
+          success: false,
+          error: 'That code doesn’t match. Check the terminal OTP and try again.',
+        };
+      }
     }
 
-    // STRICT CHECK: ONLY accept 123456
-    if (cleanOtp === '123456') {
+    // 2. Offline / local fallback check against currently generated OTP
+    if (currentOtp && cleanOtp === currentOtp) {
       const session = {
         isAuthenticated: true,
         rider: mockRider,
@@ -125,14 +142,14 @@ export function AuthProvider({ children }) {
       setIsAuthenticated(true);
       setHasSeenSplash(true);
       setRider(mockRider);
-      setAuthToken('mock-raider-access-token-123456');
+      setAuthToken('mock-raider-access-token-active');
       saveSession(session);
       return { success: true };
     }
 
     return {
       success: false,
-      error: 'That code doesn’t match. Check all 6 digits and try again.',
+      error: 'That code doesn’t match. Check the terminal OTP and try again.',
     };
   };
 
@@ -146,6 +163,7 @@ export function AuthProvider({ children }) {
     setIsAuthenticated(false);
     setRider(null);
     setHasSeenSplash(false);
+    setCurrentOtp('');
     saveSession(null);
     if (typeof window !== 'undefined' && window.sessionStorage) {
       try {
@@ -162,7 +180,8 @@ export function AuthProvider({ children }) {
         phoneNumber,
         countryCode,
         hasSeenSplash,
-        demoOtp: DEMO_OTP,
+        currentOtp,
+        demoOtp: currentOtp,
         setPhone,
         markSplashSeen,
         sendOtp,
