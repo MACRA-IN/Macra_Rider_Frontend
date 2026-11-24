@@ -76,19 +76,12 @@ export function AuthProvider({ children }) {
       const timeoutPromise = new Promise((_, reject) =>
         setTimeout(() => reject(new Error('Network timeout')), 2500)
       );
-      const res = await Promise.race([ApiClient.auth.requestOtp(cleanDigits), timeoutPromise]);
-      if (res && (res.otp || res.demoOtp)) {
-        const generated = res.otp || res.demoOtp;
-        setCurrentOtp(generated);
-        console.log(`📱 [MACRA OTP DISPATCH] Phone: +91 ${cleanDigits} → OTP: ${generated}`);
-        return { success: true, otp: generated };
-      }
+      await Promise.race([ApiClient.auth.requestOtp(cleanDigits), timeoutPromise]);
     } catch {
-      // Offline fallback: generate random 6-digit OTP locally
+      // Offline fallback: generate random 6-digit OTP locally and print in console
       const fallbackCode = Math.floor(100000 + Math.random() * 900000).toString();
       setCurrentOtp(fallbackCode);
       console.log(`📱 [MACRA OFFLINE OTP DISPATCH] Phone: +91 ${cleanDigits} → Generated OTP: ${fallbackCode}`);
-      return { success: true, otp: fallbackCode };
     }
 
     return { success: true };
@@ -125,7 +118,7 @@ export function AuthProvider({ children }) {
       if (err?.message && err.message.includes('That code doesn’t match')) {
         return {
           success: false,
-          error: 'That code doesn’t match. Check the terminal OTP and try again.',
+          error: 'That code doesn’t match. Check the output terminal OTP and try again.',
         };
       }
     }
@@ -149,7 +142,7 @@ export function AuthProvider({ children }) {
 
     return {
       success: false,
-      error: 'That code doesn’t match. Check the terminal OTP and try again.',
+      error: 'That code doesn’t match. Check the output terminal OTP and try again.',
     };
   };
 

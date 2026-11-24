@@ -59,14 +59,8 @@ export default function OtpScreen() {
     if (res.success) {
       router.replace('/');
     } else {
-      setError(res.error || 'That code doesn’t match. Check all 6 digits and try again.');
+      setError(res.error || 'That code doesn’t match. Check the output terminal OTP and try again.');
     }
-  };
-
-  const handleAutoFillDemo = () => {
-    setError('');
-    setOtpValue(demoOtp);
-    handleVerify(demoOtp);
   };
 
   const handleClear = () => {
@@ -127,11 +121,6 @@ export default function OtpScreen() {
         <Card variant="flat" padding="md" style={styles.formCard}>
           <View style={styles.cardHeaderRow}>
             <Text style={[styles.codeLabel, Typography.label]}>Verification code</Text>
-            {demoOtp ? (
-              <Pressable onPress={handleAutoFillDemo}>
-                <Badge label={`TERMINAL OTP: ${demoOtp}`} variant="accepted" size="sm" />
-              </Pressable>
-            ) : null}
           </View>
 
           {/* Upgraded 6-Digit Visual OTP Input */}
@@ -149,7 +138,7 @@ export default function OtpScreen() {
             <Text style={styles.errorText}>{error}</Text>
           ) : (
             <View style={styles.helperRow}>
-              <Text style={styles.expiryHelper}>Check server terminal for OTP · Valid for 10 min</Text>
+              <Text style={styles.expiryHelper}>Enter code from the server output terminal</Text>
               {otpValue.length > 0 && (
                 <Pressable onPress={handleClear}>
                   <Text style={styles.clearText}>Clear</Text>
