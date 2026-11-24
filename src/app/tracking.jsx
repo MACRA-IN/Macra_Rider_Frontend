@@ -253,16 +253,46 @@ export default function TrackingScreen() {
                       pressed && { opacity: 0.8 },
                     ]}>
                     <View style={styles.stopTabHeaderRow}>
-                      <View style={[styles.stopSeqPillSmall, isSelected && styles.stopSeqPillSmallActive]}>
-                        <Text style={[styles.stopSeqPillTextSmall, isSelected && styles.stopSeqPillTextSmallActive]}>
+                      <View
+                        style={[
+                          styles.stopSeqPillSmall,
+                          isSelected && styles.stopSeqPillSmallActive,
+                          isDelivered && styles.stopSeqPillSmallDelivered,
+                        ]}>
+                        <Text
+                          style={[
+                            styles.stopSeqPillTextSmall,
+                            isSelected && styles.stopSeqPillTextSmallActive,
+                            isDelivered && styles.stopSeqPillTextSmallDelivered,
+                          ]}>
                           Stop {ord.stopSequence}
                         </Text>
                       </View>
-                      <Badge
-                        label={isDelivered ? 'DELIVERED' : (isAtDoorstep ? 'AT DOOR' : (isSelected ? 'ACTIVE' : 'NEXT'))}
-                        variant={isDelivered ? 'completed' : (isSelected ? 'ongoing' : 'assigned')}
-                        size="xs"
-                      />
+                      <View
+                        style={[
+                          styles.stopStatusBadgeSmall,
+                          isDelivered
+                            ? styles.stopStatusBadgeDelivered
+                            : isAtDoorstep
+                            ? styles.stopStatusBadgeAtDoor
+                            : isSelected
+                            ? styles.stopStatusBadgeActive
+                            : styles.stopStatusBadgeNext,
+                        ]}>
+                        <Text
+                          style={[
+                            styles.stopStatusBadgeTextSmall,
+                            isDelivered
+                              ? styles.stopStatusBadgeTextDelivered
+                              : isAtDoorstep
+                              ? styles.stopStatusBadgeTextAtDoor
+                              : isSelected
+                              ? styles.stopStatusBadgeTextActive
+                              : styles.stopStatusBadgeTextNext,
+                          ]}>
+                          {isDelivered ? '✓ DELIVERED' : (isAtDoorstep ? 'AT DOOR' : (isSelected ? 'ACTIVE' : 'NEXT'))}
+                        </Text>
+                      </View>
                     </View>
                     <Text style={[styles.stopTabCustomerName, isSelected && styles.stopTabCustomerNameActive]} numberOfLines={1}>
                       {ord.customer.name}
@@ -564,16 +594,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: 6,
   },
   stopSeqPillSmall: {
     backgroundColor: '#E2E8F0',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
     borderRadius: Radius.xs,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   stopSeqPillSmallActive: {
     backgroundColor: Palette.primary,
+  },
+  stopSeqPillSmallDelivered: {
+    backgroundColor: '#BBF7D0',
   },
   stopSeqPillTextSmall: {
     fontSize: 10,
@@ -582,6 +617,50 @@ const styles = StyleSheet.create({
   },
   stopSeqPillTextSmallActive: {
     color: Palette.white,
+  },
+  stopSeqPillTextSmallDelivered: {
+    color: '#15803D',
+  },
+  stopStatusBadgeSmall: {
+    paddingHorizontal: 6,
+    paddingVertical: 2.5,
+    borderRadius: Radius.xs,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  stopStatusBadgeActive: {
+    backgroundColor: '#FFE4F2',
+    borderColor: '#FBCFE8',
+  },
+  stopStatusBadgeDelivered: {
+    backgroundColor: '#DCFCE7',
+    borderColor: '#86EFAC',
+  },
+  stopStatusBadgeAtDoor: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
+  },
+  stopStatusBadgeNext: {
+    backgroundColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
+  },
+  stopStatusBadgeTextSmall: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  stopStatusBadgeTextActive: {
+    color: Palette.primary,
+  },
+  stopStatusBadgeTextDelivered: {
+    color: '#15803D',
+  },
+  stopStatusBadgeTextAtDoor: {
+    color: '#B45309',
+  },
+  stopStatusBadgeTextNext: {
+    color: '#64748B',
   },
   stopTabCustomerName: {
     fontSize: 13,

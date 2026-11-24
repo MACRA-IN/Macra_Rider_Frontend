@@ -26,9 +26,14 @@ const VARIANTS = {
     border: '#FFB8DC',
   },
   completed: {
-    bg: '#F3F4F6',
-    text: Palette.muted,
-    border: Palette.line,
+    bg: '#DCFCE7',
+    text: '#15803D',
+    border: '#86EFAC',
+  },
+  delivered: {
+    bg: '#DCFCE7',
+    text: '#15803D',
+    border: '#86EFAC',
   },
   error: {
     bg: Palette.redBg,
@@ -66,7 +71,20 @@ export function Badge({
   textStyle,
 }) {
   const currentVariant = VARIANTS[variant.toLowerCase()] || VARIANTS.default;
+  const isXs = size === 'xs';
   const isSm = size === 'sm';
+
+  const getPadding = () => {
+    if (isXs) return { paddingVertical: 2, paddingHorizontal: 6 };
+    if (isSm) return { paddingVertical: 2.5, paddingHorizontal: 8 };
+    return { paddingVertical: 4, paddingHorizontal: 10 };
+  };
+
+  const getFontSize = () => {
+    if (isXs) return 9.5;
+    if (isSm) return 11;
+    return 12;
+  };
 
   return (
     <View
@@ -75,8 +93,7 @@ export function Badge({
         {
           backgroundColor: currentVariant.bg,
           borderColor: currentVariant.border,
-          paddingVertical: isSm ? 2 : 4,
-          paddingHorizontal: isSm ? 8 : 10,
+          ...getPadding(),
         },
         style,
       ]}>
@@ -86,8 +103,8 @@ export function Badge({
             styles.dot,
             {
               backgroundColor: currentVariant.text,
-              width: isSm ? 5 : 6,
-              height: isSm ? 5 : 6,
+              width: isXs ? 4 : isSm ? 5 : 6,
+              height: isXs ? 4 : isSm ? 5 : 6,
             },
           ]}
         />
@@ -97,7 +114,7 @@ export function Badge({
           styles.text,
           {
             color: currentVariant.text,
-            fontSize: isSm ? 11 : 12,
+            fontSize: getFontSize(),
           },
           textStyle,
         ]}>
