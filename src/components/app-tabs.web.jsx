@@ -1,9 +1,4 @@
-import {
-  Tabs,
-  TabList,
-  TabTrigger,
-  TabSlot,
-} from 'expo-router/ui';
+import { usePathname, useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,26 +9,39 @@ import { Layout } from '@/constants/layout';
 import { Shadows } from '@/constants/shadows';
 
 export default function AppTabs() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+  const bottomPadding = Math.max(insets.bottom, 10);
+
+  const tabs = [
+    { name: 'Home', path: '/', icon: 'home' },
+    { name: 'Orders', path: '/orders', icon: 'orders' },
+    { name: 'Route', path: '/tracking', icon: 'route' },
+    { name: 'Profile', path: '/profile', icon: 'profile' },
+  ];
+
   return (
-    <Tabs>
-      <TabSlot style={{ height: '100%' }} />
-      <TabList asChild>
-        <CustomTabList>
-          <TabTrigger name="index" href="/" asChild>
-            <TabButton iconName="home">Home</TabButton>
-          </TabTrigger>
-          <TabTrigger name="orders" href="/orders" asChild>
-            <TabButton iconName="orders">Orders</TabButton>
-          </TabTrigger>
-          <TabTrigger name="tracking" href="/tracking" asChild>
-            <TabButton iconName="route">Route</TabButton>
-          </TabTrigger>
-          <TabTrigger name="profile" href="/profile" asChild>
-            <TabButton iconName="profile">Profile</TabButton>
-          </TabTrigger>
-        </CustomTabList>
-      </TabList>
-    </Tabs>
+    <View style={styles.tabBarWrapper}>
+      <View style={[styles.tabBarContainer, { paddingBottom: bottomPadding }]}>
+        {tabs.map((tab) => {
+          const isFocused = tab.path === '/' ? pathname === '/' || pathname === '/index' : pathname === tab.path;
+          return (
+            <TabButton
+              key={tab.path}
+              isFocused={isFocused}
+              iconName={tab.icon}
+              onPress={() => {
+                if (!isFocused) {
+                  router.push(tab.path);
+                }
+              }}>
+              {tab.name}
+            </TabButton>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
@@ -59,64 +67,46 @@ export function TabButton({
   );
 }
 
-export function CustomTabList(props) {
-  const insets = useSafeAreaInsets();
-  const bottomPadding = Math.max(insets.bottom, 10);
-
-  return (
-    <View style={styles.tabBarWrapper}>
-      <View
-        {...props}
-        style={[
-          styles.tabBarContainer,
-          { paddingBottom: bottomPadding },
-        ]}>
-        {props.children}
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   tabBarWrapper: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    alignItems: 'center',
-    backgroundColor: 'transparent',
-    pointerEvents: 'box-none',
-    zIndex: 999,
-  },
-  tabBarContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    width: '100%',
-    maxWidth: Layout.maxContentWidth,
     backgroundColor: Palette.white,
     borderTopWidth: 1,
     borderTopColor: Palette.line,
+    ...Shadows.header,
+  },
+  tabBarContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center',
     paddingTop: 8,
-    ...Shadows.card,
+    maxWidth: Layout.window.maxWidth,
+    width: '100%',
+    alignSelf: 'center',
   },
   tabButton: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 4,
+    cursor: 'pointer',
   },
   iconWrapper: {
-    padding: 2,
+    width: 32,
+    height: 32,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 16,
+    marginBottom: 2,
   },
   iconWrapperActive: {
-    transform: [{ scale: 1.05 }],
+    backgroundColor: Palette.pastelPetal,
   },
   tabLabel: {
     fontSize: 11,
-    marginTop: 3,
-    letterSpacing: -0.2,
+    marginTop: 1,
   },
 });

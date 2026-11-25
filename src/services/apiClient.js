@@ -13,6 +13,15 @@ const getBaseUrl = () => {
   }
   const port = (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_PORT) || '5000';
 
+  // Automatically detect host LAN IP when accessing from browser / mobile web (e.g. 172.20.10.x, 192.168.x.x)
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    const host = window.location.hostname;
+    if (host && host !== 'localhost' && host !== '127.0.0.1') {
+      const protocol = window.location.protocol || 'http:';
+      return `${protocol}//${host}:${port}/api/v1`;
+    }
+  }
+
   // Automatically extract host laptop IP when running in Expo Go on a mobile phone
   const hostUri = Constants.expoConfig?.hostUri || Constants.manifest2?.extra?.expoClient?.hostUri;
   if (hostUri) {
