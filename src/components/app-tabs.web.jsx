@@ -83,7 +83,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     alignItems: 'center',
     paddingTop: 8,
-    maxWidth: Layout.window.maxWidth,
+    maxWidth: Layout.maxContentWidth,
     width: '100%',
     alignSelf: 'center',
   },

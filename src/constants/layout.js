@@ -12,5 +12,8 @@ export const Layout = {
   buttonHeight: 52,
   minTouchTarget: 44,
   borderWidth: 1,
+  window: {
+    maxWidth: 460,
+  },
 };
 
