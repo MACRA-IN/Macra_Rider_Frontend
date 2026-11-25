@@ -8,6 +8,7 @@
     "scheme": "macrarider",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "com.macra.rider",
       "icon": "./assets/expo.icon",
       "supportsTablet": false,
       "infoPlist": {
@@ -22,6 +23,7 @@
       }
     },
     "android": {
+      "package": "com.macra.rider",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
