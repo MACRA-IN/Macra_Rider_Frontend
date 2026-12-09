@@ -24,7 +24,8 @@ import { Shadows } from '@/constants/shadows';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useAuth } from '@/context/AuthContext';
-import { mockCompletedAssignments, mockRider } from '@/services/mockData';
+import { normalizeRider } from '@/services/riderProfile';
+import { useCompletedDeliveries } from '@/hooks/useCompletedDeliveries';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -33,7 +34,8 @@ export default function ProfileScreen() {
   const [isOnline, setIsOnline] = useState(true);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
-  const currentRider = rider || mockRider;
+  const currentRider = normalizeRider(rider);
+  const { items: completedAssignments, deliveredOrders } = useCompletedDeliveries();
 
   const handleConfirmLogout = () => {
     setShowLogoutModal(false);
@@ -65,7 +67,7 @@ export default function ProfileScreen() {
         <Card variant="highlighted" padding="lg" style={styles.profileCard}>
           <View style={styles.profileRow}>
             <View style={styles.avatarBig}>
-              <Text style={styles.avatarText}>{currentRider.initials || 'AR'}</Text>
+              <Text style={styles.avatarText}>{currentRider.initials}</Text>
               <View
                 style={[
                   styles.onlineBadgeDot,
@@ -179,23 +181,17 @@ export default function ProfileScreen() {
         <View style={styles.sectionHeaderRow}>
           <Text style={[styles.sectionTitle, Typography.h3]}>Today’s history</Text>
           <Text style={styles.historySummaryText}>
-            {currentRider.todayMetrics.delivered} delivered · 4 completed assignments · 0 active orders
+            {deliveredOrders} delivered · {completedAssignments.length} completed assignments · {currentRider.todayMetrics.activeOrders} active orders
           </Text>
         </View>
 
         <View style={styles.historyList}>
           {/* Active completed batch A-072 */}
-          <Card variant="highlighted" padding="md" style={styles.historyCard}>
-            <View style={styles.historyTopRow}>
-              <Text style={styles.historyKitchen}>Green Table Kitchen</Text>
-              <Badge label="DELIVERED" variant="completed" size="sm" />
-            </View>
-            <Text style={styles.historyMeta}>A-072 · 2 orders · 12:56 PM</Text>
-            <Text style={styles.historyOrderIds}>#MR-1042 · #MR-1043</Text>
-          </Card>
 
-          {/* Past completed batches from Figma */}
-          {mockCompletedAssignments.map((asg) => (
+          {completedAssignments.length === 0 && (
+            <Text style={styles.historyMeta}>No completed deliveries yet.</Text>
+          )}
+          {completedAssignments.map((asg) => (
             <Card key={asg.id} variant="flat" padding="md" style={styles.historyCard}>
               <View style={styles.historyTopRow}>
                 <Text style={styles.historyKitchen}>{asg.kitchen}</Text>

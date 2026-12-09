@@ -15,7 +15,7 @@ export function OtpInput({
   value = '',
   onChange,
   onComplete,
-  length = 6,
+  length = 4,
   error = false,
   autoFocus = true,
   disabled = false,
@@ -73,7 +73,7 @@ export function OtpInput({
         aria-label="One time verification code"
       />
 
-      {/* 6 Visual Digit Boxes matching Figma specifications */}
+      {/* One visual box per digit */}
       <View style={styles.boxesRow}>
         {Array.from({ length }).map((_, index) => {
           const digit = digits[index] || '';

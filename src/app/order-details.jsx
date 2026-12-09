@@ -50,13 +50,18 @@ export default function OrderDetailsScreen() {
   };
 
   const handleCallKitchen = () => {
-    Linking.openURL('tel:04041238920').catch(() => {
-      alert('Calling Green Table Kitchen: 040 4123 8920');
+    const phone = assignment?.kitchen?.phone;
+    if (!phone) {
+      alert('The kitchen phone number is not available. Contact rider support.');
+      return;
+    }
+    Linking.openURL(`tel:${String(phone).replace(/\s+/g, '')}`).catch(() => {
+      alert(`Calling ${assignment.kitchen.name}: ${phone}`);
     });
   };
 
   const kitchenMapUrl = assignment?.kitchen
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${assignment.kitchen.name}, ${assignment.kitchen.address || 'Near Begumpet Metro Station, Begumpet, Hyderabad'}`)}`
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${assignment.kitchen.name}, ${assignment.kitchen.address || assignment.kitchen.location || ''}`)}`
     : '#';
 
   const handleOpenKitchenLocation = () => {
@@ -233,7 +238,8 @@ export default function OrderDetailsScreen() {
             leftIcon={<Icon name="route" size={18} color="#FFFFFF" />}
           />
           <Text style={styles.ctaGuidance}>
-            Next step: reach Green Table Kitchen to collect both orders.
+            Next step: reach {assignment?.kitchen?.name || 'the kitchen'} to collect{' '}
+            {assignment?.orders?.length === 1 ? 'the order' : `all ${assignment?.orders?.length || 0} orders`}.
           </Text>
         </View>
       </View>

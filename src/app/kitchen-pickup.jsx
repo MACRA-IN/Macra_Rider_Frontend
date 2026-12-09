@@ -120,7 +120,7 @@ export default function KitchenPickupScreen() {
   };
 
   const handleOpenGps = () => {
-    const query = encodeURIComponent(`${kitchenToUse?.name || 'Green Table Kitchen'}, ${kitchenToUse?.address || kitchenToUse?.location}`);
+    const query = encodeURIComponent(`${kitchenToUse?.name || 'Macra kitchen'}, ${kitchenToUse?.address || kitchenToUse?.location}`);
     Linking.openURL(`https://maps.google.com/?q=${query}`).catch(() => {
       alert(`Opening navigation to ${kitchenToUse?.name}...`);
     });
@@ -129,7 +129,10 @@ export default function KitchenPickupScreen() {
   const handleConfirmPickup = async () => {
     setSubmitting(true);
     setErrorMessage('');
-    const result = await OrdersService.confirmKitchenPickup(assignment.id);
+    const result = await OrdersService.confirmKitchenPickup(
+      assignment.id,
+      (assignment.orders || []).filter((o) => o.bagChecked).map((o) => o.id)
+    );
     setSubmitting(false);
 
     if (result.success) {
@@ -270,8 +273,10 @@ export default function KitchenPickupScreen() {
                 onPress={async () => {
                   try {
                     await OrdersService.markArrivedAtKitchen(assignment.id);
-                  } catch (e) {}
-                  setHasArrived(true);
+                    setHasArrived(true);
+                  } catch (e) {
+                    setErrorMessage(e?.message || 'Could not update your arrival. Check your connection and try again.');
+                  }
                 }}
                 fullWidth
                 leftIcon={<Icon name="check-circle" size={18} color={Palette.white} />}

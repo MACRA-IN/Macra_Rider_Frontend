@@ -32,7 +32,7 @@ export default function ChatScreen() {
   const params = useLocalSearchParams();
 
   const [conversations, setConversations] = useState(() => ChatService.getCachedConversations());
-  const [activeConvId, setActiveConvId] = useState(params.orderId === 'ord-1043' ? 'conv-rahul' : 'conv-ananya');
+  const [activeConvId, setActiveConvId] = useState(null);
   const [loading, setLoading] = useState(() => !ChatService.getCachedConversations()?.length);
   const [inputText, setInputText] = useState('');
 
@@ -61,11 +61,11 @@ export default function ChatScreen() {
       const data = await ChatService.getConversations();
       setConversations(data);
 
-      if (params.orderId === 'ord-1043') {
-        setActiveConvId('conv-rahul');
-      } else {
-        setActiveConvId('conv-ananya');
-      }
+      // Open the conversation for the order the rider came from, else the most recent one.
+      const forOrder = params.orderId
+        ? data.find((c) => c.orderId === params.orderId || c.orderNumber === params.orderId)
+        : null;
+      setActiveConvId((forOrder || data[0])?.id ?? null);
     } finally {
       setLoading(false);
     }
@@ -73,6 +73,19 @@ export default function ChatScreen() {
 
   const activeConv =
     conversations.find((c) => c.id === activeConvId) || conversations[0];
+
+  // Pick up new customer messages every 5 seconds while the chat is open.
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      try {
+        const data = await ChatService.getConversations();
+        setConversations(data);
+      } catch {
+        // Keep the last copy; the next tick retries.
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!loading && activeConv?.messages?.length) {
@@ -87,37 +100,19 @@ export default function ChatScreen() {
     if (!text) return;
 
     setInputText('');
-    await ChatService.sendMessage(activeConv.id, text);
+    try {
+      await ChatService.sendMessage(activeConv.id, text);
+    } catch (err) {
+      setInputText(text); // keep the unsent text so the rider can retry
+      alert(err?.message || 'Message not sent. Check your connection and try again.');
+      return;
+    }
     const updated = await ChatService.getConversations();
     setConversations(updated);
 
     setTimeout(() => {
       flatListRef.current?.scrollToEnd({ animated: true });
     }, 100);
-
-    // Simulate incoming customer message reply and customer message notification
-    setTimeout(async () => {
-      const replyText = 'Got it! I will be waiting at the entrance.';
-      const customerMsg = {
-        id: `msg-${Date.now()}`,
-        sender: 'customer',
-        text: replyText,
-        timestamp: 'Just now',
-        status: 'received',
-      };
-      if (activeConv?.messages) {
-        activeConv.messages.push(customerMsg);
-        setConversations([...updated]);
-        NotificationService.notifyCustomerMessage(
-          activeConv.recipientName,
-          replyText,
-          activeConv.orderNumber
-        ).catch(() => {});
-        setTimeout(() => {
-          flatListRef.current?.scrollToEnd({ animated: true });
-        }, 100);
-      }
-    }, 3500);
   };
 
   const handleCall = () => {
@@ -127,6 +122,19 @@ export default function ChatScreen() {
       });
     }
   };
+
+  if (!loading && !activeConv) {
+    return (
+      <ResponsiveContainer>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 }}>
+          <Text style={{ fontSize: 16, fontWeight: '600', marginBottom: 6 }}>No conversations yet</Text>
+          <Text style={{ fontSize: 13, color: '#64748B', textAlign: 'center' }}>
+            Chats with customers and the kitchen appear here once you have an active delivery.
+          </Text>
+        </View>
+      </ResponsiveContainer>
+    );
+  }
 
   if (loading || !activeConv) {
     return (

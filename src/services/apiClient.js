@@ -70,57 +70,8 @@ export const getAuthToken = () => {
   return authToken;
 };
 
-let devLoginPromise = null;
-
-/**
- * Ensures an active access token in development environments.
- * If user hasn't explicitly logged in, auto-authenticates with Arjun Rao demo credentials.
- */
-export const ensureAuthToken = async () => {
-  const existing = getAuthToken();
-  if (existing) return existing;
-
-  if (typeof window !== 'undefined') {
-    if (devLoginPromise) return devLoginPromise;
-    devLoginPromise = (async () => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2500);
-      try {
-        const otpRes = await fetch(`${API_BASE_URL}/auth/request-otp`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phoneNumber: '9876543210' }),
-          signal: controller.signal,
-        });
-        const otpData = await otpRes.json().catch(() => ({}));
-        const code = otpData?.data?.otp || otpData?.data?.demoOtp;
-
-        if (code) {
-          const response = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ phoneNumber: '9876543210', otp: code }),
-            signal: controller.signal,
-          });
-          clearTimeout(timer);
-          const data = await response.json().catch(() => ({}));
-          if (data?.data?.tokens?.accessToken) {
-            setAuthToken(data.data.tokens.accessToken);
-            return data.data.tokens.accessToken;
-          }
-        }
-      } catch (e) {
-        clearTimeout(timer);
-        // Backend offline or unreachable
-      } finally {
-        devLoginPromise = null;
-      }
-      return null;
-    })();
-    return devLoginPromise;
-  }
-  return null;
-};
+/** Returns the signed-in rider's token. There is no automatic demo login. */
+export const ensureAuthToken = async () => getAuthToken();
 
 // Fast in-memory cache for GET requests to optimize low-bandwidth (3G/4G) mobile performance
 const getCache = new Map();
@@ -154,7 +105,7 @@ async function request(endpoint, options = {}) {
     ...options.headers,
   };
 
-  const timeoutMs = options.timeout || 2500;
+  const timeoutMs = options.timeout || 15000;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -232,23 +183,23 @@ export const ApiClient = {
 
   // ── Raider Profile ──────────────────────────────────────────────────────────
   raiders: {
-    getMe: () => request('/raiders/me'),
+    getMe: () => request('/rider/me'),
     updateMe: (profileData) =>
-      request('/raiders/me', {
+      request('/rider/me', {
         method: 'PATCH',
         body: JSON.stringify(profileData),
       }),
     updateAvailability: (isOnline) =>
-      request('/raiders/me/availability', {
+      request('/rider/me/availability', {
         method: 'PATCH',
         body: JSON.stringify({ isOnline, status: isOnline ? 'online' : 'offline' }),
       }),
     updateVehicle: (vehicleData) =>
-      request('/raiders/me/vehicle', {
+      request('/rider/me/vehicle', {
         method: 'PATCH',
         body: JSON.stringify(vehicleData),
       }),
-    getStatus: () => request('/raiders/me/status'),
+    getStatus: () => request('/rider/me/status'),
   },
 
   // ── Assignments ─────────────────────────────────────────────────────────────
@@ -299,10 +250,10 @@ export const ApiClient = {
         method: 'POST',
       }),
 
-    markOrderDelivered: (assignmentId, orderId, notes) =>
+    markOrderDelivered: (assignmentId, orderId, deliveryCode, notes) =>
       request(`/deliveries/assignments/${assignmentId}/orders/${orderId}/deliver`, {
         method: 'POST',
-        body: JSON.stringify({ notes }),
+        body: JSON.stringify({ deliveryCode, ...(notes ? { notes } : {}) }),
       }),
   },
 

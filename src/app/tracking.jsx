@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -51,6 +52,8 @@ export default function TrackingScreen() {
   const [loading, setLoading] = useState(() => !OrdersService.getCachedAssignmentById(targetAssignmentId));
   const [showHandoverModal, setShowHandoverModal] = useState(false);
   const [submittingHandover, setSubmittingHandover] = useState(false);
+  const [deliveryCode, setDeliveryCode] = useState('');
+  const [handoverError, setHandoverError] = useState('');
   const [successCelebration, setSuccessCelebration] = useState(null);
 
   const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network, suburb, city, address, displayAddress } =
@@ -98,20 +101,28 @@ export default function TrackingScreen() {
     });
   };
 
-  // Point 7: Real checking and handover without requiring customer OTP
+  // Handover: the customer reads out the 4-digit delivery code from their order tracking.
   const handleConfirmHandover = async () => {
     setSubmittingHandover(true);
+    setHandoverError('');
 
     const activeOrd = assignment.orders.find((o) => o.id === selectedOrderId);
     const result = await OrdersService.completeHandoverDelivery(
       assignment.id,
-      activeOrd.id
+      activeOrd.id,
+      deliveryCode
     );
 
     setSubmittingHandover(false);
 
+    if (!result.success) {
+      setHandoverError(result.error || 'Could not complete the delivery.');
+      return;
+    }
+
     if (result.success) {
       setShowHandoverModal(false);
+      setDeliveryCode('');
       setAssignment(result.assignment);
 
       NotificationService.notifyDeliveryHandover(
@@ -472,7 +483,7 @@ export default function TrackingScreen() {
         })()}
       </View>
 
-      {/* Point 7 MODAL: REAL HANDOVER & VERIFICATION (NO CUSTOMER OTP REQUIRED) */}
+      {/* HANDOVER MODAL: delivery code verification */}
       <Modal visible={showHandoverModal} transparent animationType="slide">
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
@@ -515,6 +526,22 @@ export default function TrackingScreen() {
                   Sealed thermal package verified. Hand over directly to customer.
                 </Text>
               </View>
+
+              <Text style={styles.codeLabel}>Customer delivery code</Text>
+              <TextInput
+                value={deliveryCode}
+                onChangeText={(value) => {
+                  setDeliveryCode(value.replace(/\D/g, '').slice(0, 8));
+                  setHandoverError('');
+                }}
+                placeholder="4-digit code"
+                keyboardType="number-pad"
+                maxLength={8}
+                style={styles.codeInput}
+                accessibilityLabel="Customer delivery code"
+              />
+              <Text style={styles.codeHint}>Ask the customer for the code shown in their order tracking.</Text>
+              {handoverError ? <Text style={styles.codeError}>{handoverError}</Text> : null}
 
               <Button
                 title="Handover & Complete Delivery"
@@ -938,6 +965,36 @@ const styles = StyleSheet.create({
   },
   handoverCheckBlock: {
     marginTop: Spacing.xs,
+  },
+  codeLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Palette.ink,
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  codeInput: {
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    borderRadius: Radius.md,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    fontSize: 22,
+    letterSpacing: 8,
+    textAlign: 'center',
+    color: Palette.ink,
+    backgroundColor: Palette.white,
+  },
+  codeHint: {
+    fontSize: 12,
+    color: Palette.muted,
+    marginTop: 6,
+    marginBottom: 10,
+  },
+  codeError: {
+    fontSize: 13,
+    color: '#DC2626',
+    marginBottom: 10,
   },
   checkDoneRow: {
     flexDirection: 'row',

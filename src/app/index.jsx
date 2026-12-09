@@ -28,7 +28,7 @@ import { Typography } from '@/constants/typography';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
 import { LocationService } from '@/services/locationService';
-import { mockRider } from '@/services/mockData';
+import { normalizeRider } from '@/services/riderProfile';
 import { NotificationService } from '@/services/notificationService';
 import { OrdersService } from '@/services/ordersService';
 import { getOrderZone } from '@/services/zoneService';
@@ -51,7 +51,7 @@ export default function DashboardScreen() {
 
   const { coords, accuracy, isLive, network, address, suburb, city, displayAddress, getDistanceTo, getEtaTo } =
     useRealtimeLocation();
-  const currentRider = rider || mockRider;
+  const currentRider = normalizeRider(rider);
 
   useEffect(() => {
     loadAssignment();

@@ -24,7 +24,7 @@ import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
-import { mockCompletedAssignments } from '@/services/mockData';
+import { useCompletedDeliveries } from '@/hooks/useCompletedDeliveries';
 import { OrdersService } from '@/services/ordersService';
 import { getOrderZone } from '@/services/zoneService';
 
@@ -43,6 +43,15 @@ export default function OrdersScreen() {
 
   const [activeTab, setActiveTab] = useState(params.tab || 'assigned');
   const [assignments, setAssignments] = useState(() => OrdersService.getCachedAssignments());
+  const completed = useCompletedDeliveries();
+  const ordersIn = (status) =>
+    assignments
+      .filter((a) => (a.status || '').toLowerCase() === status)
+      .reduce((sum, a) => sum + (a.orders?.length || 0), 0);
+  const tabCount = (id) => {
+    const n = id === 'completed' ? completed.deliveredOrders : ordersIn(id);
+    return `${n} ${n === 1 ? 'order' : 'orders'}`;
+  };
   const [loading, setLoading] = useState(() => {
     const cached = OrdersService.getCachedAssignments();
     return !(cached && cached.length > 0);
@@ -71,7 +80,13 @@ export default function OrdersScreen() {
   }, []);
 
   const handleAcceptAssignment = async (assignmentId) => {
-    await OrdersService.acceptAssignment(assignmentId);
+    try {
+      await OrdersService.acceptAssignment(assignmentId);
+    } catch (err) {
+      alert(err?.message || 'Could not accept this assignment. Try again.');
+      loadData();
+      return;
+    }
     router.push({
       pathname: '/order-details',
       params: { assignmentId },
@@ -132,7 +147,7 @@ export default function OrdersScreen() {
                   {tab.label}
                 </Text>
                 <Text style={[styles.tabCount, isSelected && styles.tabCountActive]}>
-                  {tab.count}
+                  {tabCount(tab.id)}
                 </Text>
               </Pressable>
             );
@@ -144,8 +159,13 @@ export default function OrdersScreen() {
         ) : activeTab === 'completed' ? (
           /* Completed Orders List */
           <View style={styles.completedSection}>
-            <Text style={styles.countExplainer}>6 delivered orders · 3 kitchen assignments</Text>
-            {mockCompletedAssignments.map((comp) => (
+            <Text style={styles.countExplainer}>
+              {completed.deliveredOrders} delivered orders · {completed.items.length} kitchen assignments
+            </Text>
+            {completed.items.length === 0 && !completed.loading ? (
+              <Text style={styles.countExplainer}>{completed.error || 'No completed deliveries yet.'}</Text>
+            ) : null}
+            {completed.items.map((comp) => (
               <Card key={comp.id} variant="flat" padding="md" style={styles.completedCard}>
                 <View style={styles.completedTopRow}>
                   <Text style={styles.completedId}>{comp.id}</Text>
@@ -162,7 +182,9 @@ export default function OrdersScreen() {
         ) : activeTab === 'assigned' && activeAssignment ? (
           /* Assigned Batched Kitchen Card */
           <View>
-            <Text style={styles.countExplainer}>2 assigned orders · 1 kitchen assignment</Text>
+            <Text style={styles.countExplainer}>
+              {activeAssignment.orders?.length || 0} assigned orders · 1 kitchen assignment
+            </Text>
 
             <Card variant="highlighted" padding="lg" style={styles.assignmentCard}>
               <View style={styles.cardHeaderRow}>

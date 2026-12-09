@@ -1,21 +1,24 @@
-import { initialAssignments } from './mockOrdersData';
 import { ApiClient } from './apiClient';
 
-const STORAGE_KEY = 'macra_assignments_cache';
+/**
+ * Rider assignments, always from the rider backend.
+ * The last server response is cached (memory + localStorage) only for an instant first render;
+ * every action goes to the server and errors are returned to the screen, never simulated.
+ */
+const STORAGE_KEY = 'macra_assignments_cache_v2';
+
+const clone = (value) => (value == null ? value : JSON.parse(JSON.stringify(value)));
 
 const loadPersistedAssignments = () => {
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
+      window.localStorage.removeItem('macra_assignments_cache'); // old cache that could hold demo data
       const stored = window.localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
-      }
+      const parsed = stored ? JSON.parse(stored) : null;
+      if (Array.isArray(parsed)) return parsed;
     } catch {}
   }
-  return JSON.parse(JSON.stringify(initialAssignments));
+  return [];
 };
 
 let assignmentsState = loadPersistedAssignments();
@@ -29,258 +32,129 @@ const saveAssignmentsState = (state) => {
   }
 };
 
+const upsertAssignment = (assignment) => {
+  if (!assignment?.id) return;
+  const next = [...assignmentsState];
+  const idx = next.findIndex((a) => a.id === assignment.id);
+  if (idx === -1) next.push(assignment);
+  else next[idx] = assignment;
+  saveAssignmentsState(next);
+};
+
+const errorMessage = (err, fallback) => err?.message || fallback;
+
 export const OrdersService = {
-  /**
-   * Synchronous cached getters for 0ms instant first render on 3G/4G
-   */
+  /** Last known server data, for instant first render while the network request runs. */
   getCachedAssignments() {
-    return JSON.parse(JSON.stringify(assignmentsState));
+    return clone(assignmentsState);
   },
 
   getCachedAssignmentById(id) {
-    if (!id && assignmentsState.length > 0) {
-      return JSON.parse(JSON.stringify(assignmentsState[0]));
-    }
-    const found = assignmentsState.find((a) => a.id === id);
-    return found ? JSON.parse(JSON.stringify(found)) : (assignmentsState[0] ? JSON.parse(JSON.stringify(assignmentsState[0])) : null);
+    const found = id ? assignmentsState.find((a) => a.id === id) : assignmentsState[0];
+    return found ? clone(found) : null;
   },
 
   async getAssignments() {
     try {
       const res = await ApiClient.assignments.list();
-      if (res && res.items && res.items.length > 0) {
-        saveAssignmentsState(res.items);
-        return JSON.parse(JSON.stringify(res.items));
-      }
+      const items = Array.isArray(res) ? res : res?.items || [];
+      saveAssignmentsState(items);
+      return clone(items);
     } catch {
-      // Fallback to local state if backend is offline or slow
+      // Offline: last server copy (never demo data).
+      return clone(assignmentsState);
     }
-    return JSON.parse(JSON.stringify(assignmentsState));
   },
 
   async getAssignmentById(id) {
     try {
       const res = await ApiClient.assignments.getById(id);
       if (res) {
-        const idx = assignmentsState.findIndex((a) => a.id === id);
-        if (idx !== -1) {
-          assignmentsState[idx] = res;
-        } else {
-          assignmentsState.push(res);
-        }
-        saveAssignmentsState(assignmentsState);
-        return JSON.parse(JSON.stringify(res));
+        upsertAssignment(res);
+        return clone(res);
       }
     } catch {
-      // Fallback
+      // keep showing the last server copy if the network drops
     }
-    const found = assignmentsState.find((a) => a.id === id);
-    return found ? JSON.parse(JSON.stringify(found)) : (assignmentsState[0] ? JSON.parse(JSON.stringify(assignmentsState[0])) : null);
+    return this.getCachedAssignmentById(id);
   },
 
   async acceptAssignment(id) {
-    try {
-      const res = await ApiClient.assignments.accept(id);
-      if (res) {
-        const idx = assignmentsState.findIndex((a) => a.id === id);
-        if (idx !== -1) assignmentsState[idx] = res;
-        saveAssignmentsState(assignmentsState);
-        return JSON.parse(JSON.stringify(res));
-      }
-    } catch {
-      // Fallback
-    }
-
-    const assignment = assignmentsState.find((a) => a.id === id);
-    if (assignment) {
-      assignment.status = 'accepted';
-      assignment.orders.forEach((o) => {
-        if (o.status === 'assigned') {
-          o.status = 'ready';
-        }
-      });
-      saveAssignmentsState(assignmentsState);
-    }
-    return assignment ? JSON.parse(JSON.stringify(assignment)) : null;
+    const res = await ApiClient.assignments.accept(id);
+    upsertAssignment(res);
+    return clone(res);
   },
 
   async markArrivedAtKitchen(assignmentId) {
-    try {
-      const res = await ApiClient.deliveries.markArrivedAtKitchen(assignmentId);
-      if (res) {
-        const idx = assignmentsState.findIndex((a) => a.id === assignmentId);
-        if (idx !== -1) assignmentsState[idx] = res;
-        saveAssignmentsState(assignmentsState);
-        return JSON.parse(JSON.stringify(res));
-      }
-    } catch {
-      // Fallback
-    }
-
-    const assignment = assignmentsState.find((a) => a.id === assignmentId);
-    if (assignment) {
-      assignment.status = 'arrived_at_kitchen';
-      assignment.arrivedAtKitchenAt = new Date().toISOString();
-      saveAssignmentsState(assignmentsState);
-    }
-    return assignment ? JSON.parse(JSON.stringify(assignment)) : null;
+    const res = await ApiClient.deliveries.markArrivedAtKitchen(assignmentId);
+    upsertAssignment(res);
+    return clone(res);
   },
 
   async toggleOrderBagCheck(assignmentId, orderId) {
-    // 1. Instantly update in-memory assignment state for 0ms lag
-    const assignment = assignmentsState.find((a) => a.id === assignmentId);
-    if (assignment) {
-      const order = assignment.orders.find((o) => o.id === orderId);
-      if (order) {
-        order.bagChecked = !order.bagChecked;
-        saveAssignmentsState(assignmentsState);
-      }
-    }
-
-    try {
-      const res = await ApiClient.deliveries.toggleOrderBagCheck(assignmentId, orderId);
-      if (res) {
-        const idx = assignmentsState.findIndex((a) => a.id === assignmentId);
-        if (idx !== -1) assignmentsState[idx] = res;
-        saveAssignmentsState(assignmentsState);
-        return JSON.parse(JSON.stringify(res));
-      }
-    } catch {
-      // Fallback
-    }
-
-    return assignment ? JSON.parse(JSON.stringify(assignment)) : null;
+    const res = await ApiClient.deliveries.toggleOrderBagCheck(assignmentId, orderId);
+    const assignment = res?.assignment || res;
+    upsertAssignment(assignment);
+    return clone(assignment);
   },
 
-  async confirmKitchenPickup(assignmentId) {
-    const localAssignment = assignmentsState.find((a) => a.id === assignmentId);
-    const checkedOrderIds = localAssignment?.orders
-      ?.filter((o) => o.bagChecked)
-      ?.map((o) => o.id) || [];
-
+  async confirmKitchenPickup(assignmentId, orderIds) {
+    const local = assignmentsState.find((a) => a.id === assignmentId);
+    const checkedOrderIds = Array.isArray(orderIds)
+      ? orderIds
+      : local?.orders?.filter((o) => o.bagChecked)?.map((o) => o.id) || [];
+    if (checkedOrderIds.length === 0) {
+      return { success: false, error: 'Please select at least 1 order bag you wish to collect.' };
+    }
     try {
       const res = await ApiClient.deliveries.confirmKitchenPickup(assignmentId, checkedOrderIds);
-      if (res && res.success) {
-        const idx = assignmentsState.findIndex((a) => a.id === assignmentId);
-        if (idx !== -1) assignmentsState[idx] = res.assignment;
-        saveAssignmentsState(assignmentsState);
-        return {
-          success: true,
-          pickedCount: res.pickedCount,
-          assignment: JSON.parse(JSON.stringify(res.assignment)),
-        };
-      }
+      upsertAssignment(res.assignment);
+      return { success: true, pickedCount: res.pickedCount, assignment: clone(res.assignment) };
     } catch (err) {
-      if (err.message && err.message.includes('select at least 1 order bag')) {
-        return { success: false, error: err.message };
-      }
-      if (err.message && err.message.includes('already been confirmed')) {
+      if (err?.message?.includes('already been confirmed')) {
         const current = await this.getAssignmentById(assignmentId);
-        return {
-          success: true,
-          pickedCount: current?.orders?.length || 2,
-          assignment: current,
-        };
+        return { success: true, pickedCount: current?.orders?.length || 0, assignment: current };
       }
-      // Network/offline fallback below
+      return { success: false, error: errorMessage(err, 'Could not confirm pickup. Check your connection and try again.') };
     }
-
-    const assignment = assignmentsState.find((a) => a.id === assignmentId);
-    if (!assignment) return { success: false, error: 'Assignment not found' };
-
-    const selectedOrders = assignment.orders.filter((o) => o.bagChecked);
-    if (selectedOrders.length === 0) {
-      return {
-        success: false,
-        error: 'Please select at least 1 order bag you wish to collect.',
-      };
-    }
-
-    assignment.status = 'ongoing';
-    assignment.pickedUpAt = '12:34 PM';
-
-    selectedOrders.forEach((o) => {
-      o.status = 'ongoing';
-    });
-    saveAssignmentsState(assignmentsState);
-
-    return {
-      success: true,
-      pickedCount: selectedOrders.length,
-      assignment: JSON.parse(JSON.stringify(assignment)),
-    };
   },
 
   async setArrivedAtDoorstep(assignmentId, orderId) {
-    try {
-      const res = await ApiClient.deliveries.markArrivedDoorstep(assignmentId, orderId);
-      if (res && res.assignment) {
-        const idx = assignmentsState.findIndex((a) => a.id === assignmentId);
-        if (idx !== -1) assignmentsState[idx] = res.assignment;
-        saveAssignmentsState(assignmentsState);
-        return JSON.parse(JSON.stringify(res.assignment));
-      }
-    } catch {
-      // Fallback
+    const res = await ApiClient.deliveries.markArrivedDoorstep(assignmentId, orderId);
+    const assignment = res?.assignment || (res?.orders ? res : null);
+    if (assignment) {
+      upsertAssignment(assignment);
+      return clone(assignment);
     }
-
-    const assignment = assignmentsState.find((a) => a.id === assignmentId);
-    if (!assignment) return null;
-
-    const order = assignment.orders.find((o) => o.id === orderId);
-    if (order) {
-      order.status = 'at_doorstep';
-      saveAssignmentsState(assignmentsState);
-    }
-    return JSON.parse(JSON.stringify(assignment));
+    return this.getAssignmentById(assignmentId);
   },
 
-  async completeHandoverDelivery(assignmentId, orderId) {
+  /** Handover needs the customer's 4-digit delivery code (shown in their order tracking). */
+  async completeHandoverDelivery(assignmentId, orderId, deliveryCode) {
+    const code = String(deliveryCode || '').replace(/\D/g, '');
+    if (code.length < 4) {
+      return { success: false, error: 'Enter the 4-digit delivery code from the customer.' };
+    }
     try {
-      const res = await ApiClient.deliveries.markOrderDelivered(assignmentId, orderId);
-      if (res && res.success) {
-        const idx = assignmentsState.findIndex((a) => a.id === assignmentId);
-        if (idx !== -1) assignmentsState[idx] = res.assignment;
-        saveAssignmentsState(assignmentsState);
-        return {
-          success: true,
-          order: JSON.parse(JSON.stringify(res.order)),
-          assignment: JSON.parse(JSON.stringify(res.assignment)),
-          isBatchComplete: res.isBatchComplete,
-        };
-      }
-    } catch {
-      // Fallback
+      const res = await ApiClient.deliveries.markOrderDelivered(assignmentId, orderId, code);
+      upsertAssignment(res.assignment);
+      return {
+        success: true,
+        order: clone(res.order),
+        assignment: clone(res.assignment),
+        isBatchComplete: res.isBatchComplete,
+      };
+    } catch (err) {
+      const message =
+        err?.code === 'INVALID_OTP'
+          ? 'That delivery code is not correct. Ask the customer to check the code in their order tracking.'
+          : errorMessage(err, 'Could not complete the delivery. Try again.');
+      return { success: false, error: message };
     }
-
-    const assignment = assignmentsState.find((a) => a.id === assignmentId);
-    if (!assignment) return { success: false, error: 'Assignment not found' };
-
-    const order = assignment.orders.find((o) => o.id === orderId);
-    if (!order) return { success: false, error: 'Order not found' };
-
-    order.status = 'delivered';
-    order.deliveredAt = '12:43 PM';
-
-    const allPickedDelivered = assignment.orders
-      .filter((o) => o.bagChecked || o.status === 'delivered')
-      .every((o) => o.status === 'delivered');
-
-    if (allPickedDelivered) {
-      assignment.status = 'completed';
-      assignment.completedAt = '12:56 PM';
-    }
-    saveAssignmentsState(assignmentsState);
-
-    return {
-      success: true,
-      order: JSON.parse(JSON.stringify(order)),
-      assignment: JSON.parse(JSON.stringify(assignment)),
-      isBatchComplete: allPickedDelivered,
-    };
   },
 
-  resetMockState() {
-    saveAssignmentsState(JSON.parse(JSON.stringify(initialAssignments)));
+  /** Called on logout so the next rider never sees another rider's cached orders. */
+  clearCache() {
+    saveAssignmentsState([]);
   },
 };

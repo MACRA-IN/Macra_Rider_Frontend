@@ -21,9 +21,12 @@ import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useAuth } from '@/context/AuthContext';
 
+// macra-rider issues 4-digit codes (see macra-rider/src/modules/auth/otp.js).
+const OTP_LENGTH = 4;
+
 export default function OtpScreen() {
   const router = useRouter();
-  const { phoneNumber, countryCode, demoOtp, verifyOtp, sendOtp } = useAuth();
+  const { phoneNumber, countryCode, verifyOtp, sendOtp } = useAuth();
 
   const [otpValue, setOtpValue] = useState('');
   const [loading, setLoading] = useState(false);
@@ -46,8 +49,8 @@ export default function OtpScreen() {
   const handleVerify = async (codeToVerify) => {
     if (loading) return;
     const finalCode = (codeToVerify || otpValue).trim();
-    if (finalCode.length < 6) {
-      setError('Please enter all 6 digits of your OTP');
+    if (finalCode.length < OTP_LENGTH) {
+      setError(`Please enter all ${OTP_LENGTH} digits of your OTP`);
       return;
     }
 
@@ -59,7 +62,7 @@ export default function OtpScreen() {
     if (res.success) {
       router.replace('/');
     } else {
-      setError(res.error || 'That code doesn’t match. Check the output terminal OTP and try again.');
+      setError(res.error || 'That code doesn’t match. Check the SMS and try again.');
     }
   };
 
@@ -100,7 +103,7 @@ export default function OtpScreen() {
         <View style={styles.headerBlock}>
           <Text style={[styles.formTitle, Typography.display]}>Verify your number.</Text>
           <Text style={[styles.formDescription, Typography.body]}>
-            Enter the 6-digit code sent to your mobile. This keeps your Rider account secure.
+            Enter the {OTP_LENGTH}-digit code sent to your mobile. This keeps your Rider account secure.
           </Text>
 
           <View style={styles.numberRow}>
@@ -123,8 +126,8 @@ export default function OtpScreen() {
             <Text style={[styles.codeLabel, Typography.label]}>Verification code</Text>
           </View>
 
-          {/* Upgraded 6-Digit Visual OTP Input */}
           <OtpInput
+            length={OTP_LENGTH}
             value={otpValue}
             onChange={handleOtpChange}
             onComplete={(code) => handleVerify(code)}
@@ -138,7 +141,7 @@ export default function OtpScreen() {
             <Text style={styles.errorText}>{error}</Text>
           ) : (
             <View style={styles.helperRow}>
-              <Text style={styles.expiryHelper}>Enter code from the server output terminal</Text>
+              <Text style={styles.expiryHelper}>Enter the code sent to your phone by SMS</Text>
               {otpValue.length > 0 && (
                 <Pressable onPress={handleClear}>
                   <Text style={styles.clearText}>Clear</Text>
@@ -152,7 +155,7 @@ export default function OtpScreen() {
               title="Verify & continue"
               onPress={() => handleVerify()}
               loading={loading}
-              disabled={otpValue.length < 6}
+              disabled={otpValue.length < OTP_LENGTH}
               size="lg"
               fullWidth
             />
