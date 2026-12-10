@@ -1,36 +1,6 @@
 import { ApiClient } from './apiClient';
 
-const initialNotifications = [
-  {
-    id: 'notif-1',
-    category: 'assignment',
-    title: '⚡ New Batch Assigned: A-072',
-    message: '2 orders from Green Table Kitchen ready for pickup by 12:35 PM.',
-    timestamp: '12:24 PM',
-    read: false,
-    assignmentId: 'A-072',
-  },
-  {
-    id: 'notif-2',
-    category: 'customer_message',
-    title: '💬 Message from Ananya Sharma',
-    message: 'Please leave the order with security guard at gate 2.',
-    timestamp: '12:38 PM',
-    read: false,
-    assignmentId: 'A-072',
-  },
-  {
-    id: 'notif-3',
-    category: 'delivery_handover',
-    title: '✅ Handover & Delivery Completed',
-    message: 'Order #MR-1042 verified and handed over. ₹65 payout credited.',
-    timestamp: '12:45 PM',
-    read: true,
-    assignmentId: 'A-072',
-  },
-];
-
-let notifsState = JSON.parse(JSON.stringify(initialNotifications));
+let notifsState = [];
 
 export const NotificationsService = {
   getCachedNotifications() {
@@ -40,12 +10,12 @@ export const NotificationsService = {
   async getNotifications() {
     try {
       const res = await ApiClient.notifications.getNotifications();
-      if (res && res.length > 0) {
-        notifsState = res;
-        return JSON.parse(JSON.stringify(res));
+      const items = Array.isArray(res) ? res : res?.items;
+      if (Array.isArray(items)) {
+        notifsState = items;
       }
     } catch {
-      // Fallback
+      // Offline: retain only previously fetched server notifications
     }
     return JSON.parse(JSON.stringify(notifsState));
   },
@@ -54,7 +24,7 @@ export const NotificationsService = {
     try {
       await ApiClient.notifications.markAsRead(id);
     } catch {
-      // Fallback
+      // Best-effort offline state sync
     }
     const notif = notifsState.find((n) => n.id === id);
     if (notif) notif.read = true;
@@ -65,7 +35,7 @@ export const NotificationsService = {
     try {
       await ApiClient.notifications.markAllAsRead();
     } catch {
-      // Fallback
+      // Best-effort offline state sync
     }
     notifsState.forEach((n) => {
       n.read = true;

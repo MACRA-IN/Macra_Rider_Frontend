@@ -209,11 +209,11 @@ export const NotificationService = {
    */
 
   /** 1. Assignment of order */
-  async notifyNewAssignment(assignmentNumber = 'A-072', kitchenName = 'Green Table Kitchen') {
+  async notifyNewAssignment(assignmentNumber = 'Batch', kitchenName = 'Kitchen') {
     return this.sendNotification({
       type: ALLOWED_NOTIFICATION_TYPES.ASSIGNMENT,
       title: `⚡ New Batch Assigned: ${assignmentNumber}`,
-      body: `2 orders ready at ${kitchenName} (Begumpet Metro). Tap to review.`,
+      body: `Orders ready at ${kitchenName}. Tap to review.`,
       data: { type: ALLOWED_NOTIFICATION_TYPES.ASSIGNMENT, assignmentNumber },
       channelId: 'macra-dispatch',
     });
@@ -231,7 +231,7 @@ export const NotificationService = {
   },
 
   /** 3. Handover and delivery notification */
-  async notifyDeliveryHandover(orderNumber = '#MR-1042', customerName = 'Customer') {
+  async notifyDeliveryHandover(orderNumber = 'Order', customerName = 'Customer') {
     return this.sendNotification({
       type: ALLOWED_NOTIFICATION_TYPES.DELIVERY_HANDOVER,
       title: `✅ Handover & Delivery Completed`,

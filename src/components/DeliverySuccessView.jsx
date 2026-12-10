@@ -45,7 +45,7 @@ export function DeliverySuccessView({
       router.replace({
         pathname: '/tracking',
         params: {
-          assignmentId: assignment?.id || 'A-072',
+          assignmentId: assignment?.id,
           orderId: nextRemainingOrder.id,
         },
       });
@@ -183,11 +183,11 @@ export function DeliverySuccessView({
                 : 'All Orders Delivered!'}
             </Text>
             <Text style={styles.thanksText}>
-              {hasMoreOrders ? 'Great job, Arjun!' : 'Shift Batch Complete!'}
+              {hasMoreOrders ? 'Stop complete!' : 'Shift Batch Complete!'}
             </Text>
             <Text style={styles.deliveredSubtitle}>
               {deliveredOrder?.customer?.name ? `${deliveredOrder.customer.name.split(' ')[0]}’s order` : 'Order'}{' '}
-              <Text style={styles.boldOrderNum}>{deliveredOrder?.orderNumber || '#MR-1042'}</Text> was verified and handed over.
+              <Text style={styles.boldOrderNum}>{deliveredOrder?.orderNumber || deliveredOrder?.id || ''}</Text> was verified and handed over.
             </Text>
 
             {/* Next Stop Notice Card when multiple orders exist */}

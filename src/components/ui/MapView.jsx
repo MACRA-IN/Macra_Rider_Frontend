@@ -29,13 +29,13 @@ const DEFAULT_BEGUMPET_COORDS = {
 };
 
 export function MapView({
-  destination = 'Green Table Kitchen',
+  destination = 'Destination',
   destinationAddress = '',
   currentLocationName = '',
   currentLocationCoords = null,
   originName = '',
   originCoords = null,
-  district = 'BEGUMPET',
+  district = 'HYDERABAD',
   etaMinutes: defaultEta = 4,
   distanceKm: defaultDistance = 1.2,
   targetCoords,
@@ -273,7 +273,7 @@ export function MapView({
     const originLng = initialOriginRef.current?.longitude || resolvedCurrentLocationCoords?.longitude || 78.4482;
     const destLat = targetCoords?.latitude || 17.4428;
     const destLng = targetCoords?.longitude || 78.4586;
-    const destName = (destination || 'Green Table Kitchen').replace(/"/g, '\\"');
+    const destName = (destination || 'Destination').replace(/"/g, '\\"');
     const isSatellite = currentMapType === 'satellite';
 
     return `<!DOCTYPE html>

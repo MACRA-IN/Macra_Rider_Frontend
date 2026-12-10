@@ -35,7 +35,7 @@ export default function TrackingScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
 
-  const targetAssignmentId = params.assignmentId || 'A-072';
+  const targetAssignmentId = params.assignmentId;
   const [assignment, setAssignment] = useState(() => OrdersService.getCachedAssignmentById(targetAssignmentId));
   const [selectedOrderId, setSelectedOrderId] = useState(() => {
     const cached = OrdersService.getCachedAssignmentById(targetAssignmentId);
@@ -216,7 +216,7 @@ export default function TrackingScreen() {
         <Header
           stage="09 / 12 · RIDER JOURNEY"
           title="On your way"
-          subtitle={`Picked up at 12:34 PM · A-072 · ${remainingCount} customer deliveries remaining.`}
+          subtitle={`${assignment?.assignmentNumber || assignment?.id || 'Batch'} · ${remainingCount} customer deliveries remaining.`}
           showBack
           onBack={handleBack}
         />

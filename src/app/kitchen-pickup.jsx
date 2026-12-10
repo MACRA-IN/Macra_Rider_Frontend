@@ -32,7 +32,7 @@ export default function KitchenPickupScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
 
-  const targetId = params.assignmentId || 'A-072';
+  const targetId = params.assignmentId;
   const [assignment, setAssignment] = useState(() => OrdersService.getCachedAssignmentById(targetId));
   const [hasArrived, setHasArrived] = useState(() => {
     const cached = OrdersService.getCachedAssignmentById(targetId);
@@ -184,7 +184,7 @@ export default function KitchenPickupScreen() {
           subtitle={
             hasArrived
               ? `At ${assignment.kitchen.name} · Select orders you wish to collect.`
-              : `A-072 · En route to ${assignment.kitchen.name} · ${assignment.orders.length} orders ready.`
+              : `${assignment.assignmentNumber || assignment.id} · En route to ${assignment.kitchen.name} · ${assignment.orders.length} orders ready.`
           }
           showBack
           onBack={() => {
@@ -234,7 +234,7 @@ export default function KitchenPickupScreen() {
 
             <Card variant="highlighted" padding="lg" style={styles.infoCard}>
               <View style={styles.cardHeaderRow}>
-                <Text style={styles.stageTag}>A-072 · PICKUP</Text>
+                <Text style={styles.stageTag}>{assignment.assignmentNumber || assignment.id} · PICKUP</Text>
                 <Badge label="ACCEPTED" variant="accepted" size="sm" />
               </View>
 

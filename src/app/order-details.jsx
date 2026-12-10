@@ -29,7 +29,7 @@ export default function OrderDetailsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
 
-  const targetId = params.assignmentId || 'A-072';
+  const targetId = params.assignmentId;
   const [assignment, setAssignment] = useState(() => OrdersService.getCachedAssignmentById(targetId));
   const [loading, setLoading] = useState(() => !OrdersService.getCachedAssignmentById(targetId));
 
@@ -89,8 +89,8 @@ export default function OrderDetailsScreen() {
       header={
         <Header
           stage="06 / 12 · RIDER JOURNEY"
-          title={assignment.assignmentNumber}
-          subtitle="Accepted at 12:26 PM"
+          title={assignment.assignmentNumber || assignment.id}
+          subtitle={assignment.kitchen?.name || 'Kitchen pickup details'}
           showBack
           onBack={() => {
             if (router.canGoBack && router.canGoBack()) {
@@ -105,7 +105,9 @@ export default function OrderDetailsScreen() {
         {/* Kitchen Pickup Card */}
         <Card variant="highlighted" padding="lg" style={styles.sectionCard}>
           <View style={styles.cardHeaderRow}>
-            <Text style={styles.badgeLabel}>A-072 · 2 ORDERS</Text>
+            <Text style={styles.badgeLabel}>
+              {assignment.assignmentNumber || assignment.id} · {(assignment.orders || []).length} ORDERS
+            </Text>
             <Badge label={assignment.status.toUpperCase()} variant="accepted" size="sm" />
           </View>
 

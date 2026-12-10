@@ -18,11 +18,11 @@ import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
 import { MapView } from './MapView';
 
 export function MiniMapView({
-  destination = 'Green Table Kitchen',
+  destination = 'Destination',
   destinationAddress = '',
   currentLocationName = '',
   originName = '',
-  district = 'BEGUMPET',
+  district = 'HYDERABAD',
   targetCoords,
   highlightZone = null,
   onPressExpand,

@@ -51,7 +51,7 @@ export default function ProfileScreen() {
           <Header
             stage="12 / 12 · RIDER JOURNEY"
             title="Your profile"
-            subtitle="A-072 completed at 12:56 PM · Both orders delivered. You’re ready for what’s next."
+            subtitle="Verified rider profile and delivery summary."
             rightAction={
               <Badge
                 label="VERIFIED RIDER"
@@ -186,8 +186,6 @@ export default function ProfileScreen() {
         </View>
 
         <View style={styles.historyList}>
-          {/* Active completed batch A-072 */}
-
           {completedAssignments.length === 0 && (
             <Text style={styles.historyMeta}>No completed deliveries yet.</Text>
           )}
