@@ -23,6 +23,13 @@ export function OtpInput({
 }) {
   const [isFocused, setIsFocused] = useState(false);
   const inputRef = useRef(null);
+  const lastSubmittedRef = useRef('');
+
+  useEffect(() => {
+    if (value.length < length) {
+      lastSubmittedRef.current = '';
+    }
+  }, [value, length]);
 
   useEffect(() => {
     if (autoFocus && inputRef.current) {
@@ -34,11 +41,12 @@ export function OtpInput({
   }, [autoFocus]);
 
   const handleChangeText = (text) => {
-    // Only accept numeric digits
-    const cleaned = text.replace(/\D/g, '').slice(0, length);
+    // Only accept numeric digits and preserve leading zeroes cleanly
+    const cleaned = String(text || '').replace(/\D/g, '').slice(0, length);
     onChange?.(cleaned);
 
-    if (cleaned.length === length) {
+    if (cleaned.length === length && cleaned !== lastSubmittedRef.current) {
+      lastSubmittedRef.current = cleaned;
       onComplete?.(cleaned);
     }
   };
@@ -56,15 +64,21 @@ export function OtpInput({
     <Pressable
       onPress={handleContainerPress}
       style={[styles.container, style]}>
-      {/* Invisible actual input capturing all keyboard, paste, and auto-fill events */}
+      {/* Single logical input capturing full OTP autofill, paste, and manual keypad entry */}
       <TextInput
         ref={inputRef}
         value={value}
         onChangeText={handleChangeText}
         maxLength={length}
         keyboardType="number-pad"
-        textContentType="oneTimeCode"
-        autoComplete="one-time-code"
+        textContentType={Platform.OS === 'ios' ? 'oneTimeCode' : undefined}
+        autoComplete={
+          Platform.OS === 'android'
+            ? 'sms-otp'
+            : Platform.OS === 'web'
+            ? 'one-time-code'
+            : undefined
+        }
         editable={!disabled}
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
@@ -125,6 +139,8 @@ const styles = StyleSheet.create({
     ...Platform.select({
       web: {
         cursor: 'pointer',
+        outlineStyle: 'none',
+        outlineWidth: 0,
       },
     }),
   },

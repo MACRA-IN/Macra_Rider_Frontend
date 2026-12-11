@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -17,6 +17,7 @@ import {
   Header,
   Icon,
   ResponsiveContainer,
+  RiderSkeleton,
 } from '@/components/ui';
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
@@ -24,6 +25,7 @@ import { Shadows } from '@/constants/shadows';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useAuth } from '@/context/AuthContext';
+import { ApiClient } from '@/services/apiClient';
 import { normalizeRider } from '@/services/riderProfile';
 import { useCompletedDeliveries } from '@/hooks/useCompletedDeliveries';
 
@@ -31,11 +33,58 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { logout, rider } = useAuth();
 
-  const [isOnline, setIsOnline] = useState(true);
+  const [isOnline, setIsOnline] = useState(() => Boolean(rider?.isOnline));
+  const [savingAvailability, setSavingAvailability] = useState(false);
+  const [liveStatus, setLiveStatus] = useState(null);
+  const [liveProfile, setLiveProfile] = useState(null);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
-  const currentRider = normalizeRider(rider);
-  const { items: completedAssignments, deliveredOrders } = useCompletedDeliveries();
+  const { items: completedAssignments, deliveredOrders, loading: completedLoading, refresh: refreshCompleted } = useCompletedDeliveries();
+
+  const loadProfileStatus = () => {
+    ApiClient.raiders
+      .getStatus()
+      .then((status) => {
+        if (status) {
+          setLiveStatus(status);
+          if (typeof status.isOnline === 'boolean') setIsOnline(status.isOnline);
+        }
+      })
+      .catch(() => {});
+    ApiClient.raiders
+      .getMe()
+      .then((me) => {
+        if (me) {
+          setLiveProfile(me);
+          if (typeof me.isOnline === 'boolean') setIsOnline(me.isOnline);
+        }
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadProfileStatus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleToggleAvailability = async () => {
+    if (savingAvailability) return;
+    const next = !isOnline;
+    const prev = isOnline;
+    setIsOnline(next);
+    setSavingAvailability(true);
+    try {
+      const updated = await ApiClient.raiders.updateAvailability(next);
+      if (updated && typeof updated.isOnline === 'boolean') setIsOnline(updated.isOnline);
+    } catch (err) {
+      setIsOnline(prev);
+      alert(err?.message || 'Could not update availability. Check your connection and try again.');
+    } finally {
+      setSavingAvailability(false);
+    }
+  };
+
+  const currentRider = normalizeRider(liveProfile || rider);
 
   const handleConfirmLogout = () => {
     setShowLogoutModal(false);
@@ -52,6 +101,10 @@ export default function ProfileScreen() {
             stage="12 / 12 · RIDER JOURNEY"
             title="Your profile"
             subtitle="Verified rider profile and delivery summary."
+            onRefresh={() => {
+              loadProfileStatus();
+              refreshCompleted?.();
+            }}
             rightAction={
               <Badge
                 label="VERIFIED RIDER"
@@ -85,7 +138,7 @@ export default function ProfileScreen() {
               <View style={styles.ratingBadge}>
                 <Text style={styles.starGlyph}>★</Text>
                 <Text style={styles.ratingNum}>{currentRider.rating}</Text>
-                <Text style={styles.ratingCount}>({currentRider.totalDeliveries} trips)</Text>
+                <Text style={styles.ratingCount}>({liveStatus?.totalDeliveries ?? currentRider.totalDeliveries} trips)</Text>
               </View>
             </View>
           </View>
@@ -117,7 +170,8 @@ export default function ProfileScreen() {
 
             {/* Custom interactive toggle without browser/native green tints */}
             <Pressable
-              onPress={() => setIsOnline(!isOnline)}
+              onPress={handleToggleAvailability}
+              disabled={savingAvailability}
               hitSlop={8}
               style={[
                 styles.customSwitchTrack,
@@ -181,12 +235,15 @@ export default function ProfileScreen() {
         <View style={styles.sectionHeaderRow}>
           <Text style={[styles.sectionTitle, Typography.h3]}>Today’s history</Text>
           <Text style={styles.historySummaryText}>
-            {deliveredOrders} delivered · {completedAssignments.length} completed assignments · {currentRider.todayMetrics.activeOrders} active orders
+            {deliveredOrders} delivered · {completedAssignments.length} completed assignments · {liveStatus?.todayMetrics?.activeOrders ?? currentRider.todayMetrics.activeOrders} active orders
           </Text>
         </View>
 
         <View style={styles.historyList}>
-          {completedAssignments.length === 0 && (
+          {completedLoading && completedAssignments.length === 0 && (
+            <RiderSkeleton variant="list" />
+          )}
+          {!completedLoading && completedAssignments.length === 0 && (
             <Text style={styles.historyMeta}>No completed deliveries yet.</Text>
           )}
           {completedAssignments.map((asg) => (

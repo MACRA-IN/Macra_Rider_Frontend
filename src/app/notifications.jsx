@@ -8,8 +8,6 @@ import {
 } from 'react-native';
 
 import {
-  Badge,
-  Button,
   Card,
   EmptyState,
   Header,
@@ -18,10 +16,8 @@ import {
   ResponsiveContainer,
 } from '@/components/ui';
 import { Palette } from '@/constants/colors';
-import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
-import { NotificationService } from '@/services/notificationService';
 import { NotificationsService } from '@/services/notificationsService';
 
 export default function NotificationsScreen() {
@@ -51,20 +47,6 @@ export default function NotificationsScreen() {
     loadNotifications();
   };
 
-  const handleTestNotification = async () => {
-    await NotificationService.notifyNewAssignment('A-073', 'Bowl & Co. Kitchen');
-    await NotificationsService.addNotification({
-      id: `notif-${Date.now()}`,
-      title: 'New assignment A-073 ready',
-      message: 'Bowl & Co. Kitchen · 2 orders ready for collection.',
-      time: 'Just now',
-      read: false,
-      category: 'assignment',
-      assignmentId: 'A-070',
-    });
-    loadNotifications();
-  };
-
   const handlePressNotification = async (item) => {
     await NotificationsService.markAsRead(item.id);
     loadNotifications();
@@ -85,6 +67,7 @@ export default function NotificationsScreen() {
           title="Notifications"
           subtitle="Alerts and updates for your current shift."
           showBack
+          onRefresh={loadNotifications}
           onBack={() => {
             if (router.canGoBack && router.canGoBack()) {
               router.back();
@@ -100,23 +83,6 @@ export default function NotificationsScreen() {
         />
       }>
       <View style={styles.content}>
-        {/* Test Push & Dispatch Broadcast Banner */}
-        <Card variant="flat" padding="md" style={styles.testCard}>
-          <View style={styles.testHeaderRow}>
-            <Text style={[styles.testTitle, Typography.bodyBold]}>Push & Dispatch Telemetry</Text>
-            <Badge label="Active" variant="accepted" size="sm" />
-          </View>
-          <Text style={styles.testSubtitle}>
-            Foreground & Background notifications active across iOS, Android, and Web.
-          </Text>
-          <Button
-            title="Simulate Dispatch Push Alert"
-            variant="outline"
-            size="sm"
-            onPress={handleTestNotification}
-            style={{ marginTop: 8 }}
-          />
-        </Card>
 
         {loading ? (
           <LoadingIndicator message="Loading alerts..." />

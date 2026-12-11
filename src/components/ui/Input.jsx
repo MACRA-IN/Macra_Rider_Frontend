@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -88,6 +89,9 @@ const styles = StyleSheet.create({
     color: Palette.ink,
     fontSize: 16,
     height: '100%',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    ...(Platform.OS === 'web' ? { outlineStyle: 'none', outlineWidth: 0 } : {}),
   },
   leftElement: {
     marginRight: 8,

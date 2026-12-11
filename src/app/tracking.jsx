@@ -14,6 +14,7 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   Header,
   Icon,
   LoadingIndicator,
@@ -29,6 +30,7 @@ import { Typography } from '@/constants/typography';
 import { NotificationService } from '@/services/notificationService';
 import { OrdersService } from '@/services/ordersService';
 import { getOrderZone } from '@/services/zoneService';
+import { useRoadRoute } from '@/services/routeService';
 import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
 
 export default function TrackingScreen() {
@@ -53,6 +55,7 @@ export default function TrackingScreen() {
   const [showHandoverModal, setShowHandoverModal] = useState(false);
   const [submittingHandover, setSubmittingHandover] = useState(false);
   const [deliveryCode, setDeliveryCode] = useState('');
+  const [cashConfirmed, setCashConfirmed] = useState(false);
   const [handoverError, setHandoverError] = useState('');
   const [successCelebration, setSuccessCelebration] = useState(null);
 
@@ -89,7 +92,8 @@ export default function TrackingScreen() {
   };
 
   const handleCallCustomer = (phone) => {
-    Linking.openURL(`tel:${phone.replace(/\s+/g, '')}`).catch(() => {
+    if (!phone) return;
+    Linking.openURL(`tel:${String(phone).replace(/\s+/g, '')}`).catch(() => {
       alert(`Calling customer: ${phone}`);
     });
   };
@@ -107,10 +111,17 @@ export default function TrackingScreen() {
     setHandoverError('');
 
     const activeOrd = assignment.orders.find((o) => o.id === selectedOrderId);
+    const isCod = activeOrd?.payment?.method === 'cod';
+    if (isCod && !cashConfirmed) {
+      setSubmittingHandover(false);
+      setHandoverError(`Collect ₹${activeOrd.payment.amountToCollect} in cash and tick the confirmation first.`);
+      return;
+    }
     const result = await OrdersService.completeHandoverDelivery(
       assignment.id,
       activeOrd.id,
-      deliveryCode
+      deliveryCode,
+      isCod ? { cashCollectedAmount: activeOrd.payment.amountToCollect } : {}
     );
 
     setSubmittingHandover(false);
@@ -123,6 +134,7 @@ export default function TrackingScreen() {
     if (result.success) {
       setShowHandoverModal(false);
       setDeliveryCode('');
+      setCashConfirmed(false);
       setAssignment(result.assignment);
 
       NotificationService.notifyDeliveryHandover(
@@ -169,31 +181,48 @@ export default function TrackingScreen() {
   const remainingCount =
     assignment?.orders?.filter((o) => o.status !== 'delivered')?.length || 0;
 
-  // Dynamic localized customer coordinates
-  const localizedCustomerCoords = useMemo(() => {
-    if (!coords || !selectedOrder) return selectedOrder?.customer?.coordinates || null;
-    return selectedOrder.customer?.coordinates || null;
-  }, [coords, selectedOrder]);
+  // Customer coordinates for active stop (safe when selectedOrder is null)
+  const localizedCustomerCoords = selectedOrder?.customer?.coordinates || null;
 
-  // Real-time precise distance & dynamic ETA based on rider's current GPS position
-  const liveDistance =
-    localizedCustomerCoords && coords
-      ? getDistanceTo(localizedCustomerCoords.latitude, localizedCustomerCoords.longitude)
-      : selectedOrder?.distanceKm || 1.6;
-
-  const liveEta =
-    localizedCustomerCoords && coords
-      ? getEtaTo(localizedCustomerCoords.latitude, localizedCustomerCoords.longitude)
-      : selectedOrder?.etaMinutes || 6;
+  // Real-time road-based distance & traffic-aware ETA via backend Google Routes API
+  const roadRoute = useRoadRoute(coords, localizedCustomerCoords);
+  const liveDistance = roadRoute.distanceKm;
+  const liveEta = roadRoute.etaMinutes ?? selectedOrder?.etaMinutes ?? null;
 
   const currentOrderZone = useMemo(() => {
-    return selectedOrder ? getOrderZone(selectedOrder, assignment?.kitchen, liveDistance) : null;
+    if (!selectedOrder) return null;
+    return getOrderZone(selectedOrder, assignment?.kitchen, liveDistance);
   }, [selectedOrder, assignment, liveDistance]);
 
-  if (loading || !assignment || !selectedOrder) {
+  if (loading) {
     return (
       <ResponsiveContainer>
-        <LoadingIndicator message="Loading delivery route..." fullScreen />
+        <LoadingIndicator variant="map" fullScreen />
+      </ResponsiveContainer>
+    );
+  }
+
+  if (!assignment || !selectedOrder) {
+    return (
+      <ResponsiveContainer
+        scrollable={true}
+        header={
+          <Header
+            stage="09 / 12 · RIDER JOURNEY"
+            title="Live Route"
+            subtitle="Active delivery route"
+            showBack
+            onRefresh={loadAssignment}
+            onBack={() => router.replace('/orders')}
+          />
+        }>
+        <EmptyState
+          icon="🧭"
+          title="No active delivery right now"
+          description="Accept an order assignment and confirm kitchen pickup to view the live customer delivery route."
+          actionTitle="View Orders"
+          onAction={() => router.replace('/orders')}
+        />
       </ResponsiveContainer>
     );
   }
@@ -218,6 +247,7 @@ export default function TrackingScreen() {
           title="On your way"
           subtitle={`${assignment?.assignmentNumber || assignment?.id || 'Batch'} · ${remainingCount} customer deliveries remaining.`}
           showBack
+          onRefresh={loadAssignment}
           onBack={handleBack}
         />
       }>
@@ -374,12 +404,18 @@ export default function TrackingScreen() {
 
           <View style={styles.etaBadgeRow}>
             <View style={styles.metricPill}>
-              <Text style={styles.metricPillValue}>{liveEta} min</Text>
-              <Text style={styles.metricPillLabel}>{liveDistance} km remaining</Text>
+              <Text style={styles.metricPillValue}>
+                {liveEta != null ? `${liveEta} min` : 'Updating...'}
+              </Text>
+              <Text style={styles.metricPillLabel}>
+                {liveDistance != null ? `${liveDistance} km road remaining` : 'Road distance updating'}
+              </Text>
             </View>
             <View style={styles.metricPill}>
               <Text style={styles.metricPillValue}>Due {selectedOrder.dueTime}</Text>
-              <Text style={styles.metricPillLabel}>ETA {liveEta} min away</Text>
+              <Text style={styles.metricPillLabel}>
+                {liveEta != null ? `ETA ${liveEta} min to customer` : 'Route ETA updating'}
+              </Text>
             </View>
           </View>
 
@@ -541,6 +577,22 @@ export default function TrackingScreen() {
                 accessibilityLabel="Customer delivery code"
               />
               <Text style={styles.codeHint}>Ask the customer for the code shown in their order tracking.</Text>
+              {selectedOrder.payment?.method === 'cod' ? (
+                <Pressable
+                  onPress={() => {
+                    setCashConfirmed((v) => !v);
+                    setHandoverError('');
+                  }}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: cashConfirmed }}
+                  style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 10 }}
+                >
+                  <Text style={{ fontSize: 18, marginRight: 8 }}>{cashConfirmed ? '☑' : '☐'}</Text>
+                  <Text style={{ flex: 1, fontWeight: '600' }}>
+                    I have collected ₹{selectedOrder.payment.amountToCollect} in cash from the customer
+                  </Text>
+                </Pressable>
+              ) : null}
               {handoverError ? <Text style={styles.codeError}>{handoverError}</Text> : null}
 
               <Button

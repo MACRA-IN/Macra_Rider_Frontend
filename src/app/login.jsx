@@ -87,7 +87,7 @@ export default function LoginScreen() {
 
             <View style={styles.phoneFieldWrapper}>
               <Input
-                placeholder="98765 43210"
+                placeholder="Enter 10-digit mobile number"
                 keyboardType="phone-pad"
                 maxLength={11}
                 value={formatPhoneNumber(inputPhone)}

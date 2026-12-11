@@ -1,7 +1,7 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
-import { ApiClient, API_BASE_URL } from './apiClient';
+import { ApiClient, API_BASE_URL, getAuthToken } from './apiClient';
 
 export const BACKGROUND_LOCATION_TASK = 'MACRA_RIDER_BACKGROUND_LOCATION';
 
@@ -41,9 +41,9 @@ let currentPosition = {
   road: savedLocation?.road || '',
 };
 
-// Calculated Movement Geolocation Sync State (Traffic Load Reducer)
-const MIN_DISPLACEMENT_METERS = 8; // Rider must move >= 8m to trigger sync
-const MIN_SYNC_INTERVAL_MS = 5000; // Trigger updated location every 5 seconds if rider moves
+// Real-time 5-second geolocation sync state
+const MIN_DISPLACEMENT_METERS = 8; // Threshold distinguishing active movement vs stationary heartbeat
+const MIN_SYNC_INTERVAL_MS = 5000; // Send updated location every 5 seconds while tracking is active
 
 let lastSyncedPosition = {
   coords: null,
@@ -64,6 +64,7 @@ const backendSyncSubscribers = new Set();
 let nativeWatchSubscription = null;
 let webWatchId = null;
 let webWorker = null;
+let syncHeartbeatTimer = null;
 let isTrackingActive = false;
 let lastGeocodedCoords = null;
 let lastGeocodedTime = 0;
@@ -261,7 +262,13 @@ export const LocationService = {
       await this._startNativeTracking();
     }
 
+    if (syncHeartbeatTimer) clearInterval(syncHeartbeatTimer);
+    syncHeartbeatTimer = setInterval(() => {
+      this.syncNow();
+    }, MIN_SYNC_INTERVAL_MS);
+
     isTrackingActive = true;
+    this.syncNow(true);
     return true;
   },
 
@@ -368,7 +375,7 @@ export const LocationService = {
                 if (timer) clearInterval(timer);
                 timer = setInterval(function() {
                   self.postMessage('ping');
-                }, 8000);
+                }, 5000);
               } else if (e.data === 'stop') {
                 if (timer) clearInterval(timer);
                 timer = null;
@@ -447,11 +454,42 @@ export const LocationService = {
   },
 
   /**
-   * Calculated movement sync logic:
-   * - Trigger updated location every 5 seconds if rider moves (displacement >= 8m).
-   * - If rider is stationary or stuck in traffic (e.g. 2+ min), NO location requests are sent to backend.
+   * Force an immediate backend sync using the latest valid coordinates.
    */
-  _processBackendSync(coords, timestamp) {
+  syncNow(force = false) {
+    if (!getAuthToken()) return false;
+    const coords = currentPosition?.coords;
+    const lat = Number(coords?.latitude);
+    const lng = Number(coords?.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+      return false;
+    }
+
+    const now = Date.now();
+    const timeSinceLastSyncMs = now - (lastSyncedPosition.timestamp || 0);
+    if (!force && timeSinceLastSyncMs < MIN_SYNC_INTERVAL_MS - 250) {
+      return false;
+    }
+
+    this._processBackendSync(
+      {
+        latitude: lat,
+        longitude: lng,
+        accuracy: coords?.accuracy,
+        heading: coords?.heading,
+        speed: coords?.speed,
+      },
+      now,
+      true
+    );
+    return true;
+  },
+
+  /**
+   * Real-time 5-second location sync logic:
+   * - Sends updated GPS coordinates to the backend every 5 seconds regardless of displacement.
+   */
+  _processBackendSync(coords, timestamp, forceHeartbeat = false) {
     const now = timestamp || Date.now();
 
     // 1. First GPS fix acquired
@@ -464,11 +502,11 @@ export const LocationService = {
         lastSyncedAt: new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
         displacementMeters: 0,
         status: 'moving_synced',
-        statusLabel: 'GPS Initialized · Synced',
+        statusLabel: 'GPS Initialized · 5s Live Sync',
         syncedCount: 1,
         idleSkippedCount: 0,
       };
-      this._emitBackendSync(coords, 0);
+      this._emitBackendSync(coords, 0, now);
       return;
     }
 
@@ -482,66 +520,61 @@ export const LocationService = {
     const displacementMeters = distanceKm !== null ? Math.round(distanceKm * 1000) : 0;
     const timeSinceLastSyncMs = now - lastSyncedPosition.timestamp;
 
-    // 3. Traffic check: if displacement is under 8 meters, rider is stationary or stuck in traffic
-    if (displacementMeters < MIN_DISPLACEMENT_METERS) {
-      syncTelemetry.displacementMeters = displacementMeters;
-      syncTelemetry.idleSkippedCount += 1;
-      syncTelemetry.status = 'traffic_idle';
-
-      const idleDurationSec = Math.round(timeSinceLastSyncMs / 1000);
-      if (idleDurationSec >= 60) {
-        const mins = Math.floor(idleDurationSec / 60);
-        const secs = idleDurationSec % 60;
-        syncTelemetry.statusLabel = `Traffic Idle (${mins}m ${secs}s) · 0 Load`;
-      } else {
-        syncTelemetry.statusLabel = 'Traffic Idle · Backend Load: 0';
-      }
-
-      // Do NOT send to backend! Saves server capacity and prevents unnecessary database writes.
-      return;
-    }
-
-    // 4. Rider is moving: check if 5 seconds elapsed since last backend sync
-    if (timeSinceLastSyncMs >= MIN_SYNC_INTERVAL_MS) {
+    // 3. Send update whenever the 5s window elapses (even if stationary / < 8m)
+    if (timeSinceLastSyncMs >= MIN_SYNC_INTERVAL_MS || (forceHeartbeat && timeSinceLastSyncMs >= MIN_SYNC_INTERVAL_MS - 250)) {
       lastSyncedPosition = {
         coords: { ...coords },
         timestamp: now,
       };
+      const isStationary = displacementMeters < MIN_DISPLACEMENT_METERS;
       syncTelemetry.displacementMeters = displacementMeters;
       syncTelemetry.syncedCount += 1;
       syncTelemetry.lastSyncedAt = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       syncTelemetry.status = 'moving_synced';
-      syncTelemetry.statusLabel = `Moving (Δ${displacementMeters}m) · 5s Live Sync`;
+      syncTelemetry.statusLabel = isStationary
+        ? 'Live · 5s Heartbeat Sync'
+        : `Moving (Δ${displacementMeters}m) · 5s Live Sync`;
 
-      // Trigger backend sync dispatch
-      this._emitBackendSync(coords, displacementMeters);
+      this._emitBackendSync(coords, displacementMeters, now);
     } else {
-      // Rider moved >= 8m, waiting for the 5s window to elapse
       syncTelemetry.displacementMeters = displacementMeters;
       syncTelemetry.status = 'moving_throttled';
-      syncTelemetry.statusLabel = `Moving (Δ${displacementMeters}m) · Syncing in ${Math.ceil((MIN_SYNC_INTERVAL_MS - timeSinceLastSyncMs) / 1000)}s`;
+      syncTelemetry.statusLabel = `Live · Syncing in ${Math.max(1, Math.ceil((MIN_SYNC_INTERVAL_MS - timeSinceLastSyncMs) / 1000))}s`;
     }
   },
 
-  _emitBackendSync(coords, displacementMeters) {
+  _emitBackendSync(coords, displacementMeters, timestamp = Date.now()) {
     const payload = {
       coords,
       displacementMeters,
       speedKmh: coords.speed || 0,
-      timestamp: Date.now(),
-      status: 'active_moving',
+      timestamp,
+      status: displacementMeters < MIN_DISPLACEMENT_METERS ? 'heartbeat_synced' : 'active_moving',
     };
 
-    // Forward to backend tracking endpoint if authenticated
-    try {
-      ApiClient.tracking.updateLocation({
-        latitude: coords.latitude,
-        longitude: coords.longitude,
-        accuracy: coords.accuracy,
-        speed: coords.speed,
-      }).catch(() => {});
-    } catch {
-      // Ignore if offline
+    // Forward to backend tracking endpoint only when authenticated
+    if (getAuthToken()) {
+      const lat = Number(coords.latitude);
+      const lng = Number(coords.longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        const body = {
+          latitude: lat,
+          longitude: lng,
+          capturedAt: new Date(timestamp).toISOString(),
+        };
+        const accuracy = Number(coords.accuracy);
+        if (Number.isFinite(accuracy) && accuracy >= 0) body.accuracy = accuracy;
+        const heading = Number(coords.heading);
+        if (Number.isFinite(heading) && heading >= 0 && heading <= 360) body.heading = heading;
+        const speed = Number(coords.speed);
+        if (Number.isFinite(speed) && speed >= 0) body.speed = speed;
+
+        try {
+          ApiClient.tracking.updateLocation(body).catch(() => {});
+        } catch {
+          // Ignore if offline
+        }
+      }
     }
 
     backendSyncSubscribers.forEach((fn) => {
@@ -674,11 +707,11 @@ export const LocationService = {
     lastGeocodedCoords = { latitude: lat, longitude: lng };
     lastGeocodedTime = now;
 
-    const fetchFast = async (url, ms = 2000) => {
+    const fetchFast = async (url, ms = 2000, headers = undefined) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), ms);
       try {
-        const res = await fetch(url, { signal: controller.signal });
+        const res = await fetch(url, { signal: controller.signal, ...(headers ? { headers } : {}) });
         clearTimeout(timer);
         return res;
       } catch (e) {
@@ -687,9 +720,16 @@ export const LocationService = {
       }
     };
 
-    // 1. Try local backend high-accuracy reverse-geocoder (server-side Nominatim with zero CORS restrictions & caching)
+    // 1. Try authenticated backend high-accuracy reverse-geocoder when signed in
     try {
-      let backendRes = await fetchFast(`${API_BASE_URL}/maps/reverse-geocode?lat=${lat}&lng=${lng}`, 1500);
+      const token = getAuthToken();
+      let backendRes = token
+        ? await fetchFast(
+            `${API_BASE_URL}/maps/reverse-geocode?lat=${lat}&lng=${lng}`,
+            1500,
+            { Authorization: `Bearer ${token}` }
+          )
+        : null;
       if (backendRes && backendRes.ok) {
         const json = await backendRes.json();
         const data = json.data;
@@ -880,6 +920,10 @@ export const LocationService = {
       webWorker.postMessage('stop');
       webWorker.terminate();
       webWorker = null;
+    }
+    if (syncHeartbeatTimer) {
+      clearInterval(syncHeartbeatTimer);
+      syncHeartbeatTimer = null;
     }
     isTrackingActive = false;
   },

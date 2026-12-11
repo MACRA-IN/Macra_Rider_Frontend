@@ -19,6 +19,7 @@ import {
   Icon,
   LoadingIndicator,
   ResponsiveContainer,
+  RiderSkeleton,
 } from '@/components/ui';
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
@@ -29,11 +30,18 @@ import { OrdersService } from '@/services/ordersService';
 import { getOrderZone } from '@/services/zoneService';
 
 const TABS = [
-  { id: 'assigned', label: 'Assigned', count: '2 orders' },
-  { id: 'accepted', label: 'Accepted', count: '0 orders' },
-  { id: 'ongoing', label: 'Ongoing', count: '0 orders' },
-  { id: 'completed', label: 'Completed', count: '6 orders' },
+  { id: 'assigned', label: 'Assigned' },
+  { id: 'accepted', label: 'Accepted' },
+  { id: 'ongoing', label: 'Ongoing' },
+  { id: 'completed', label: 'Completed' },
 ];
+
+const TAB_STATUSES = {
+  assigned: ['assigned'],
+  accepted: ['accepted', 'arrived_at_kitchen'],
+  ongoing: ['picked_up', 'out_for_delivery', 'ongoing'],
+  completed: ['completed', 'delivered'],
+};
 
 export default function OrdersScreen() {
   const router = useRouter();
@@ -44,10 +52,12 @@ export default function OrdersScreen() {
   const [activeTab, setActiveTab] = useState(params.tab || 'assigned');
   const [assignments, setAssignments] = useState(() => OrdersService.getCachedAssignments());
   const completed = useCompletedDeliveries();
-  const ordersIn = (status) =>
-    assignments
-      .filter((a) => (a.status || '').toLowerCase() === status)
+  const ordersIn = (tabId) => {
+    const allowed = TAB_STATUSES[tabId] || [];
+    return assignments
+      .filter((a) => allowed.includes((a.status || '').toLowerCase()))
       .reduce((sum, a) => sum + (a.orders?.length || 0), 0);
+  };
   const tabCount = (id) => {
     const n = id === 'completed' ? completed.deliveredOrders : ordersIn(id);
     return `${n} ${n === 1 ? 'order' : 'orders'}`;
@@ -77,6 +87,14 @@ export default function OrdersScreen() {
 
   useEffect(() => {
     loadData();
+    if (typeof window !== 'undefined') {
+      const onRefresh = () => {
+        loadData();
+        completed.refresh?.();
+      };
+      window.addEventListener('macra:rider-refresh', onRefresh);
+      return () => window.removeEventListener('macra:rider-refresh', onRefresh);
+    }
   }, []);
 
   const handleAcceptAssignment = async (assignmentId) => {
@@ -93,11 +111,20 @@ export default function OrdersScreen() {
     });
   };
 
-  const activeAssignment = assignments[0];
+  const filteredAssignments = assignments.filter((a) =>
+    (TAB_STATUSES[activeTab] || []).includes((a.status || '').toLowerCase())
+  );
+  const activeAssignment = activeTab === 'assigned' ? filteredAssignments[0] || null : null;
+  const activeOrderCount = activeAssignment?.orders?.length || 0;
+  const pendingCount = ordersIn('assigned');
 
-  const kitchenMapUrl = activeAssignment?.kitchen
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${activeAssignment.kitchen.name}, ${activeAssignment.kitchen.address || activeAssignment.kitchen.location || '12th Main Road, Indiranagar, Bengaluru'}`)}`
-    : '#';
+  const kitchenMapUrl = activeAssignment?.kitchen?.coordinates
+    ? `https://www.google.com/maps/search/?api=1&query=${activeAssignment.kitchen.coordinates.latitude},${activeAssignment.kitchen.coordinates.longitude}`
+    : activeAssignment?.kitchen
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+          `${activeAssignment.kitchen.name || 'Macra Ameerpet'}, ${activeAssignment.kitchen.address || activeAssignment.kitchen.location || 'Near AAA Mall Ameerpet'}`
+        )}`
+      : '#';
 
   const handleOpenKitchenLocation = () => {
     if (!activeAssignment?.kitchen) return;
@@ -117,19 +144,31 @@ export default function OrdersScreen() {
         <Header
           stage="05 / 12 · RIDER JOURNEY"
           title="Orders"
-          subtitle="8 orders today, grouped into 4 kitchen assignments. 1 assignment needs your attention."
+          subtitle={
+            pendingCount > 0
+              ? `${pendingCount} assigned ${pendingCount === 1 ? 'order' : 'orders'} waiting for acceptance.`
+              : 'View your assigned, accepted, ongoing, and completed deliveries.'
+          }
+          onRefresh={() => {
+            loadData();
+            completed.refresh?.();
+          }}
         />
       }
       footer={
         activeTab === 'assigned' && activeAssignment ? (
           <View style={[styles.footerContainer, { paddingBottom: bottomBarPadding }]}>
             <Button
-              title="Accept assignment · 2 orders"
+              title={`Accept assignment · ${activeOrderCount} ${activeOrderCount === 1 ? 'order' : 'orders'}`}
               onPress={() => handleAcceptAssignment(activeAssignment.id)}
               size="lg"
               fullWidth
             />
-            <Text style={styles.groupGuidance}>Accept once. Collect both orders together.</Text>
+            <Text style={styles.groupGuidance}>
+              {activeOrderCount > 1
+                ? 'Accept once. Collect all orders in this run together.'
+                : 'Accept assignment to head to the kitchen for pickup.'}
+            </Text>
           </View>
         ) : null
       }>
@@ -155,7 +194,7 @@ export default function OrdersScreen() {
         </View>
 
         {loading ? (
-          <LoadingIndicator message="Loading orders..." />
+          <RiderSkeleton variant="list" />
         ) : activeTab === 'completed' ? (
           /* Completed Orders List */
           <View style={styles.completedSection}>
@@ -216,8 +255,12 @@ export default function OrdersScreen() {
               </Pressable>
 
               <View style={styles.assignmentDetailsBadgeRow}>
-                <Text style={styles.detailsBadge}>2 orders · 2 stops</Text>
-                <Text style={styles.detailsBadge}>Pickup by {activeAssignment.pickupDeadline}</Text>
+                <Text style={styles.detailsBadge}>
+                  {activeOrderCount} {activeOrderCount === 1 ? 'order' : 'orders'} · {activeOrderCount} {activeOrderCount === 1 ? 'stop' : 'stops'}
+                </Text>
+                {activeAssignment.pickupDeadline ? (
+                  <Text style={styles.detailsBadge}>Pickup by {activeAssignment.pickupDeadline}</Text>
+                ) : null}
               </View>
 
               <View style={styles.divider} />
@@ -261,7 +304,7 @@ export default function OrdersScreen() {
                             {ord.customer.name}
                           </Text>
                           <Text style={styles.orderMetaText}>
-                            {ord.items.length} items · ₹{ord.payment.amount} · Paid online
+                            {ord.items.length} items · {ord.payment?.status || (ord.payment?.amount != null ? `₹${ord.payment.amount}` : '')}
                           </Text>
                         </View>
                       </View>
@@ -271,6 +314,45 @@ export default function OrdersScreen() {
               </View>
 
             </Card>
+          </View>
+        ) : (activeTab === 'accepted' || activeTab === 'ongoing') && filteredAssignments.length > 0 ? (
+          <View style={styles.completedSection}>
+            {filteredAssignments.map((item) => {
+              const orderCount = item.orders?.length || 0;
+              const isAccepted = activeTab === 'accepted';
+              return (
+                <Card key={item.id} variant="highlighted" padding="lg" style={styles.assignmentCard}>
+                  <View style={styles.cardHeaderRow}>
+                    <Text style={styles.assignmentTag}>{item.assignmentNumber || item.assignmentCode || item.id}</Text>
+                    <Badge
+                      label={String(item.status || activeTab).toUpperCase().replace(/_/g, ' ')}
+                      variant={isAccepted ? 'accepted' : 'ongoing'}
+                      size="sm"
+                    />
+                  </View>
+                  <Text style={[styles.kitchenName, Typography.h2]}>{item.kitchen?.name || 'Macra Ameerpet'}</Text>
+                  <Text style={styles.kitchenAddress}>{item.kitchen?.address || item.kitchen?.location || ''}</Text>
+                  <View style={styles.assignmentDetailsBadgeRow}>
+                    <Text style={styles.detailsBadge}>
+                      {orderCount} {orderCount === 1 ? 'order' : 'orders'} · {(item.orders || []).map((o) => o.orderNumber).join(', ')}
+                    </Text>
+                  </View>
+                  <View style={{ marginTop: 12 }}>
+                    <Button
+                      title={isAccepted ? 'Go to Kitchen Pickup' : 'Open Active Delivery'}
+                      size="md"
+                      fullWidth
+                      onPress={() =>
+                        router.push({
+                          pathname: isAccepted ? '/kitchen-pickup' : '/tracking',
+                          params: { assignmentId: item.id },
+                        })
+                      }
+                    />
+                  </View>
+                </Card>
+              );
+            })}
           </View>
         ) : (
           <EmptyState

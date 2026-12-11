@@ -13,6 +13,7 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   Header,
   Icon,
   LoadingIndicator,
@@ -25,20 +26,29 @@ import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { NotificationService } from '@/services/notificationService';
 import { OrdersService } from '@/services/ordersService';
+import { onRiderSocketReconnect, subscribeRiderSocket } from '@/services/socketClient';
 import { getOrderZone } from '@/services/zoneService';
+import { useRoadRoute } from '@/services/routeService';
 import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
+
+const isOrderReady = (ord) => String(ord?.status || '').toLowerCase() === 'ready';
+const isOrderCancelled = (ord) => String(ord?.status || '').toLowerCase() === 'cancelled';
 
 export default function KitchenPickupScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
 
   const targetId = params.assignmentId;
+  const ARRIVED_OR_LATER = ['arrived_at_kitchen', 'picked_up', 'out_for_delivery', 'ongoing'];
+  const ONGOING_STATUSES = ['picked_up', 'out_for_delivery', 'ongoing'];
+
   const [assignment, setAssignment] = useState(() => OrdersService.getCachedAssignmentById(targetId));
   const [hasArrived, setHasArrived] = useState(() => {
     const cached = OrdersService.getCachedAssignmentById(targetId);
-    return cached?.status === 'arrived_at_kitchen' || cached?.status === 'ongoing';
+    return ARRIVED_OR_LATER.includes(String(cached?.status || '').toLowerCase());
   });
   const [loading, setLoading] = useState(() => !OrdersService.getCachedAssignmentById(targetId));
+  const [arriving, setArriving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -49,6 +59,35 @@ export default function KitchenPickupScreen() {
     loadAssignment();
   }, [params.assignmentId]);
 
+  // Real-time Kitchen -> Rider sync (with reconnect recovery & 10s fallback while orders prepare).
+  useEffect(() => {
+    const syncIfMatch = (payload) => {
+      if (!payload?.assignmentId || !assignment?.id || payload.assignmentId === assignment.id) {
+        loadAssignment();
+      }
+    };
+    const unsubReady = subscribeRiderSocket('assignment:order_ready', syncIfMatch);
+    const unsubUpdate = subscribeRiderSocket('assignment:updated', syncIfMatch);
+    const unsubCancel = subscribeRiderSocket('assignment:order_cancelled', syncIfMatch);
+    const unsubReconn = onRiderSocketReconnect(() => loadAssignment());
+    return () => {
+      unsubReady();
+      unsubUpdate();
+      unsubCancel();
+      unsubReconn();
+    };
+  }, [assignment?.id, params.assignmentId]);
+
+  useEffect(() => {
+    if (!assignment) return undefined;
+    const allReadyOrCancelled = (assignment.orders || []).every((o) => isOrderReady(o) || isOrderCancelled(o));
+    if (allReadyOrCancelled) return undefined;
+    const timer = setInterval(() => {
+      loadAssignment();
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [assignment?.id, assignment?.orders]);
+
   const loadAssignment = async () => {
     if (!assignment) {
       setLoading(true);
@@ -57,8 +96,18 @@ export default function KitchenPickupScreen() {
       const data = await OrdersService.getAssignmentById(targetId);
       if (data) {
         setAssignment(data);
-        if (data.status === 'arrived_at_kitchen' || data.status === 'ongoing') {
+        const st = String(data.status || '').toLowerCase();
+        if (ARRIVED_OR_LATER.includes(st)) {
           setHasArrived(true);
+        }
+        if (ONGOING_STATUSES.includes(st)) {
+          router.replace({
+            pathname: '/tracking',
+            params: {
+              assignmentId: data.id,
+              orderId: data.orders?.find((o) => o.bagChecked)?.id || data.orders?.[0]?.id,
+            },
+          });
         }
       }
     } finally {
@@ -67,77 +116,89 @@ export default function KitchenPickupScreen() {
   };
 
   const kitchenToUse = useMemo(() => {
-    return (
-      assignment?.kitchen || {
-        id: 'k-green-table',
-        name: 'Macra DarkStore Kitchen',
-        location: suburb ? `${suburb} Hub` : 'Delivery Hub',
-        address: address || `${suburb || 'Local Zone'}, ${city || 'India'}`,
-        phone: '040 4123 8920',
-        coordinates: coords
-          ? { latitude: coords.latitude + 0.005, longitude: coords.longitude + 0.005 }
-          : { latitude: 17.4378, longitude: 78.4586 },
-      }
-    );
-  }, [assignment, coords, suburb, city, address]);
+    return assignment?.kitchen || null;
+  }, [assignment]);
 
   const handleToggleCheck = (orderId) => {
     if (!assignment) return;
+    const target = (assignment.orders || []).find((o) => o.id === orderId);
+    if (!target || !isOrderReady(target)) {
+      setErrorMessage('The kitchen is preparing this order. Pickup will become available once the chef marks it ready.');
+      return;
+    }
     setErrorMessage('');
-    // 1. Optimistic UI update: instantly update state in memory for 0ms visual delay
+    const nextChecked = !target.bagChecked;
+    // Optimistic toggle while backend enforces READY_FOR_PICKUP state
     setAssignment((prev) => {
       if (!prev || !prev.orders) return prev;
       return {
         ...prev,
         orders: prev.orders.map((o) =>
-          o.id === orderId ? { ...o, bagChecked: !o.bagChecked } : o
+          o.id === orderId ? { ...o, bagChecked: nextChecked } : o
         ),
       };
     });
 
-    // 2. Sync with background service without blocking UI
     OrdersService.toggleOrderBagCheck(assignment.id, orderId).catch((err) => {
-      console.warn('Failed to sync bag check in background:', err);
+      setErrorMessage(err?.message || 'Could not select this order yet.');
+      loadAssignment();
     });
   };
 
   const handleSelectAll = () => {
     if (!assignment || !assignment.orders) return;
-    const shouldSelectAll = assignment.orders.some((o) => !o.bagChecked);
+    const readyList = assignment.orders.filter(isOrderReady);
+    if (readyList.length === 0) {
+      setErrorMessage('The kitchen is still preparing these orders. Select All activates once orders are marked ready.');
+      return;
+    }
+    const shouldSelectAll = readyList.some((o) => !o.bagChecked);
     setErrorMessage('');
     setAssignment((prev) => {
       if (!prev || !prev.orders) return prev;
       return {
         ...prev,
-        orders: prev.orders.map((o) => ({ ...o, bagChecked: shouldSelectAll })),
+        orders: prev.orders.map((o) => (isOrderReady(o) ? { ...o, bagChecked: shouldSelectAll } : { ...o, bagChecked: false })),
       };
     });
-    assignment.orders.forEach((o) => {
+    readyList.forEach((o) => {
       if (o.bagChecked !== shouldSelectAll) {
-        OrdersService.toggleOrderBagCheck(assignment.id, o.id).catch(() => {});
+        OrdersService.toggleOrderBagCheck(assignment.id, o.id).catch(() => loadAssignment());
       }
     });
   };
 
   const handleOpenGps = () => {
-    const query = encodeURIComponent(`${kitchenToUse?.name || 'Macra kitchen'}, ${kitchenToUse?.address || kitchenToUse?.location}`);
-    Linking.openURL(`https://maps.google.com/?q=${query}`).catch(() => {
-      alert(`Opening navigation to ${kitchenToUse?.name}...`);
-    });
+    const kCoords = kitchenToUse?.coordinates;
+    const url = kCoords
+      ? coords
+        ? `https://www.google.com/maps/dir/?api=1&origin=${coords.latitude},${coords.longitude}&destination=${kCoords.latitude},${kCoords.longitude}&travelmode=two-wheeler`
+        : `https://www.google.com/maps/search/?api=1&query=${kCoords.latitude},${kCoords.longitude}`
+      : `https://maps.google.com/?q=${encodeURIComponent(`${kitchenToUse?.name || 'Macra Ameerpet'}, ${kitchenToUse?.address || kitchenToUse?.location || 'Near AAA Mall Ameerpet'}`)}`;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.open(url, '_blank');
+    } else {
+      Linking.openURL(url).catch(() => {
+        alert(`Opening navigation to ${kitchenToUse?.name || 'Macra Ameerpet'}...`);
+      });
+    }
   };
 
   const handleConfirmPickup = async () => {
+    const eligibleIds = (assignment.orders || [])
+      .filter((o) => o.bagChecked && isOrderReady(o))
+      .map((o) => o.id);
+    if (eligibleIds.length === 0) {
+      setErrorMessage('The kitchen is preparing your order. Pickup will become available once the chef marks it ready.');
+      return;
+    }
     setSubmitting(true);
     setErrorMessage('');
-    const result = await OrdersService.confirmKitchenPickup(
-      assignment.id,
-      (assignment.orders || []).filter((o) => o.bagChecked).map((o) => o.id)
-    );
+    const result = await OrdersService.confirmKitchenPickup(assignment.id, eligibleIds);
     setSubmitting(false);
 
     if (result.success) {
-      // Find the first picked order
-      const firstPicked = result.assignment.orders.find((o) => o.bagChecked);
+      const firstPicked = result.assignment.orders.find((o) => o.bagChecked || eligibleIds.includes(o.id));
       router.replace({
         pathname: '/tracking',
         params: {
@@ -147,28 +208,49 @@ export default function KitchenPickupScreen() {
       });
     } else {
       setErrorMessage(result.error);
+      loadAssignment();
     }
   };
 
-  if (loading || !assignment) {
+  if (loading) {
     return (
       <ResponsiveContainer>
-        <LoadingIndicator message="Loading kitchen route..." fullScreen />
+        <LoadingIndicator variant="map" fullScreen />
       </ResponsiveContainer>
     );
   }
 
-  // Point 6: Rider's choice to pick 1 or 2 orders
-  const checkedOrders = assignment.orders.filter((o) => o.bagChecked);
-  const checkedCount = checkedOrders.length;
-  const canConfirm = checkedCount > 0;
+  if (!assignment) {
+    return (
+      <ResponsiveContainer
+        scrollable={true}
+        header={
+          <Header
+            stage="07 / 12 · RIDER JOURNEY"
+            title="To the kitchen"
+            showBack
+            onBack={() => router.replace('/orders')}
+          />
+        }>
+        <EmptyState
+          icon="📦"
+          title="Assignment not found"
+          description="This assignment could not be loaded or is no longer active."
+          actionTitle="View Orders"
+          onAction={() => router.replace('/orders')}
+        />
+      </ResponsiveContainer>
+    );
+  }
 
-  const liveDistance = kitchenToUse?.coordinates && coords
-    ? getDistanceTo(kitchenToUse.coordinates.latitude, kitchenToUse.coordinates.longitude)
-    : 1.4;
-  const liveEta = kitchenToUse?.coordinates && coords
-    ? getEtaTo(kitchenToUse.coordinates.latitude, kitchenToUse.coordinates.longitude)
-    : 5;
+  const readyOrders = (assignment.orders || []).filter(isOrderReady);
+  const checkedOrders = readyOrders.filter((o) => o.bagChecked);
+  const checkedCount = checkedOrders.length;
+  const canConfirm = checkedCount > 0 && !submitting;
+
+  const roadRoute = useRoadRoute(coords, kitchenToUse?.coordinates);
+  const liveDistance = roadRoute.distanceKm;
+  const liveEta = roadRoute.etaMinutes ?? (assignment?.etaMinutes ?? null);
 
   return (
     <ResponsiveContainer
@@ -183,8 +265,8 @@ export default function KitchenPickupScreen() {
           title={hasArrived ? 'Confirm pickup' : 'To the kitchen'}
           subtitle={
             hasArrived
-              ? `At ${assignment.kitchen.name} · Select orders you wish to collect.`
-              : `${assignment.assignmentNumber || assignment.id} · En route to ${assignment.kitchen.name} · ${assignment.orders.length} orders ready.`
+              ? `At ${assignment.kitchen.name} · ${readyOrders.length} of ${(assignment.orders || []).length} ready for pickup`
+              : `${assignment.assignmentNumber || assignment.id} · En route to ${assignment.kitchen.name} · ${readyOrders.length > 0 ? `${readyOrders.length} ready` : 'Kitchen preparing'}`
           }
           showBack
           onBack={() => {
@@ -197,6 +279,11 @@ export default function KitchenPickupScreen() {
         />
       }>
       <View style={styles.content}>
+        {errorMessage && !hasArrived ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          </View>
+        ) : null}
         {!hasArrived ? (
           /* SCREEN 07: KITCHEN NAVIGATION */
           <View>
@@ -235,7 +322,11 @@ export default function KitchenPickupScreen() {
             <Card variant="highlighted" padding="lg" style={styles.infoCard}>
               <View style={styles.cardHeaderRow}>
                 <Text style={styles.stageTag}>{assignment.assignmentNumber || assignment.id} · PICKUP</Text>
-                <Badge label="ACCEPTED" variant="accepted" size="sm" />
+                <Badge
+                  label={String(assignment.status || 'accepted').toUpperCase().replace(/_/g, ' ')}
+                  variant={String(assignment.status || '').toLowerCase() === 'assigned' ? 'assigned' : 'accepted'}
+                  size="sm"
+                />
               </View>
 
               <Text style={[styles.kitchenName, Typography.h2]}>
@@ -247,12 +338,20 @@ export default function KitchenPickupScreen() {
 
               <View style={styles.etaBadgeRow}>
                 <View style={styles.metricPill}>
-                  <Text style={styles.metricPillValue}>{liveDistance} km</Text>
-                  <Text style={styles.metricPillLabel}>via 12th Main</Text>
+                  <Text style={styles.metricPillValue}>
+                    {liveDistance != null ? `${liveDistance} km` : roadRoute.status === 'UNAVAILABLE' ? 'Unavailable' : 'Calculating...'}
+                  </Text>
+                  <Text style={styles.metricPillLabel}>
+                    {roadRoute.status === 'STALE' ? 'Road distance (stale)' : 'Road distance to kitchen'}
+                  </Text>
                 </View>
                 <View style={styles.metricPill}>
-                  <Text style={styles.metricPillValue}>{liveEta} min</Text>
-                  <Text style={styles.metricPillLabel}>ETA {liveEta} min away</Text>
+                  <Text style={styles.metricPillValue}>
+                    {liveEta != null ? `${liveEta} min` : 'Updating...'}
+                  </Text>
+                  <Text style={styles.metricPillLabel}>
+                    {liveEta != null ? `ETA ${liveEta} min to kitchen` : 'Traffic-aware ETA'}
+                  </Text>
                 </View>
               </View>
             </Card>
@@ -270,12 +369,24 @@ export default function KitchenPickupScreen() {
                 title="I’ve arrived at kitchen"
                 variant="primary"
                 size="lg"
+                loading={arriving}
+                disabled={arriving}
                 onPress={async () => {
+                  setArriving(true);
+                  setErrorMessage('');
                   try {
-                    await OrdersService.markArrivedAtKitchen(assignment.id);
+                    if (String(assignment.status || '').toLowerCase() === 'assigned') {
+                      await OrdersService.acceptAssignment(assignment.id);
+                    }
+                    const updated = await OrdersService.markArrivedAtKitchen(assignment.id);
+                    if (updated) setAssignment(updated);
                     setHasArrived(true);
                   } catch (e) {
-                    setErrorMessage(e?.message || 'Could not update your arrival. Check your connection and try again.');
+                    const msg = e?.message || 'Could not update your arrival. Check your connection and try again.';
+                    setErrorMessage(msg);
+                    loadAssignment();
+                  } finally {
+                    setArriving(false);
                   }
                 }}
                 fullWidth
@@ -295,7 +406,10 @@ export default function KitchenPickupScreen() {
                 {assignment.kitchen.name}
               </Text>
               <Text style={[styles.arrivalTime, Typography.caption]}>
-                Arrived 12:32 PM · Orders ready for pickup
+                {assignment.arrivedAtKitchenAt
+                  ? `Arrived ${new Date(assignment.arrivedAtKitchenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                  : 'Arrived at kitchen'}{' '}
+                · Select ready orders to collect
               </Text>
             </Card>
 
@@ -313,25 +427,29 @@ export default function KitchenPickupScreen() {
                 </Text>
                 <Pressable
                   onPress={handleSelectAll}
+                  disabled={readyOrders.length === 0}
                   hitSlop={8}
                   style={({ pressed }) => [
                     styles.selectAllBtn,
-                    pressed && { opacity: 0.7 },
+                    readyOrders.length === 0 && styles.selectAllBtnDisabled,
+                    pressed && readyOrders.length > 0 && { opacity: 0.7 },
                   ]}>
-                  <Text style={styles.selectAllText}>
-                    {checkedCount === assignment.orders.length ? 'Deselect all' : 'Select both bags ✓'}
+                  <Text style={[styles.selectAllText, readyOrders.length === 0 && styles.selectAllTextDisabled]}>
+                    {readyOrders.length > 0 && checkedCount === readyOrders.length ? 'Deselect all' : 'Select ready bags ✓'}
                   </Text>
                 </Pressable>
               </View>
 
               {assignment.orders.map((ord) => {
                 const ordZone = getOrderZone(ord, kitchenToUse);
+                const ready = isOrderReady(ord);
+                const cancelled = isOrderCancelled(ord);
                 return (
                   <Card
                     key={ord.id}
-                    variant={ord.bagChecked ? 'highlighted' : 'flat'}
+                    variant={ord.bagChecked && ready ? 'highlighted' : 'flat'}
                     padding="md"
-                    style={styles.orderCheckCard}>
+                    style={[styles.orderCheckCard, !ready && styles.orderCheckCardWaiting]}>
                     <View style={styles.orderHeaderRow}>
                       <View style={styles.orderHeaderLeft}>
                         <Text style={styles.orderIdText}>{ord.orderNumber}</Text>
@@ -347,14 +465,18 @@ export default function KitchenPickupScreen() {
                           </View>
                         )}
                       </View>
-                      <Badge label="READY" variant="accepted" size="sm" />
+                      <Badge
+                        label={cancelled ? 'CANCELLED' : ready ? 'READY FOR PICKUP' : 'PREPARING · WAITING'}
+                        variant={cancelled ? 'error' : ready ? 'completed' : 'assigned'}
+                        size="sm"
+                      />
                     </View>
 
                     <Text style={[styles.customerName, Typography.bodyBold]}>
                       {ord.customer.name}
                     </Text>
                     <Text style={styles.orderSummaryText}>
-                      {ord.items.length} items · ₹{ord.payment.amount} · Paid online
+                      {ord.items.length} items · {ord.payment?.status || (ord.payment?.amount != null ? `₹${ord.payment.amount}` : '')}
                     </Text>
 
                     <View style={styles.itemsBox}>
@@ -365,25 +487,35 @@ export default function KitchenPickupScreen() {
                       ))}
                     </View>
 
-                    <Pressable
-                      onPress={() => handleToggleCheck(ord.id)}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      style={({ pressed }) => [
-                        styles.checkboxRow,
-                        ord.bagChecked && styles.checkboxRowChecked,
-                        pressed && { opacity: 0.7 },
-                      ]}>
-                      <View
-                        style={[
-                          styles.checkboxSquare,
-                          ord.bagChecked && styles.checkboxSquareChecked,
-                        ]}>
-                        {ord.bagChecked && <Text style={styles.checkmarkIcon}>✓</Text>}
+                    {!ready ? (
+                      <View style={styles.waitingKitchenBox}>
+                        <Text style={styles.waitingKitchenText}>
+                          {cancelled
+                            ? 'This order was cancelled and cannot be picked up.'
+                            : 'The kitchen is preparing your order. Pickup will become available once the chef marks it ready.'}
+                        </Text>
                       </View>
-                      <Text style={styles.checkboxLabel}>
-                        {ord.bagChecked ? 'Selected for pickup' : 'Tap to select this order'}
-                      </Text>
-                    </Pressable>
+                    ) : (
+                      <Pressable
+                        onPress={() => handleToggleCheck(ord.id)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        style={({ pressed }) => [
+                          styles.checkboxRow,
+                          ord.bagChecked && styles.checkboxRowChecked,
+                          pressed && { opacity: 0.7 },
+                        ]}>
+                        <View
+                          style={[
+                            styles.checkboxSquare,
+                            ord.bagChecked && styles.checkboxSquareChecked,
+                          ]}>
+                          {ord.bagChecked && <Text style={styles.checkmarkIcon}>✓</Text>}
+                        </View>
+                        <Text style={styles.checkboxLabel}>
+                          {ord.bagChecked ? 'Selected for pickup' : 'Tap to select this order'}
+                        </Text>
+                      </Pressable>
+                    )}
                   </Card>
                 );
               })}
@@ -392,23 +524,29 @@ export default function KitchenPickupScreen() {
             {/* Ready summary card */}
             <Card variant="flat" padding="md" style={styles.summaryCard}>
               <View style={styles.summaryTop}>
-                <Text style={[styles.summaryTitle, Typography.bodyBold]}>Ready to head out?</Text>
+                <Text style={[styles.summaryTitle, Typography.bodyBold]}>
+                  {readyOrders.length > 0 ? 'Ready to head out?' : 'Waiting for kitchen'}
+                </Text>
                 <Badge
-                  label={`${checkedCount} of ${assignment.orders.length} selected`}
-                  variant={checkedCount > 0 ? 'accepted' : 'assigned'}
+                  label={`${checkedCount} of ${readyOrders.length} ready selected`}
+                  variant={checkedCount > 0 ? 'completed' : 'assigned'}
                   size="sm"
                 />
               </View>
               <Text style={styles.summarySub}>
-                You can pick 1 or 2 orders based on your preference and bag space.
+                {readyOrders.length > 0
+                  ? 'You can pick 1 or more ready orders based on your preference and bag space.'
+                  : 'Pickup unlocks automatically as soon as the chef marks an order Ready for Pickup.'}
               </Text>
 
               <View style={styles.ctaWrapper}>
                 <Button
                   title={
-                    checkedCount === 0
-                      ? 'Select at least 1 order to pick up'
-                      : `Confirm pickup · ${checkedCount} order${checkedCount > 1 ? 's' : ''}`
+                    readyOrders.length === 0
+                      ? 'Waiting for kitchen to mark ready'
+                      : checkedCount === 0
+                        ? 'Select at least 1 ready order to pick up'
+                        : `Confirm pickup · ${checkedCount} order${checkedCount > 1 ? 's' : ''}`
                   }
                   disabled={!canConfirm}
                   loading={submitting}
@@ -581,8 +719,34 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: Palette.primary,
   },
+  selectAllBtnDisabled: {
+    backgroundColor: '#F3F4F6',
+    borderColor: '#E5E7EB',
+    cursor: 'default',
+  },
+  selectAllTextDisabled: {
+    color: Palette.muted,
+  },
   orderCheckCard: {
     backgroundColor: Palette.white,
+  },
+  orderCheckCardWaiting: {
+    borderColor: '#FDE68A',
+    backgroundColor: '#FFFDF7',
+  },
+  waitingKitchenBox: {
+    marginTop: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: Radius.sm,
+    backgroundColor: Palette.amberBg,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  waitingKitchenText: {
+    ...Typography.caption,
+    color: '#92400E',
+    fontWeight: '600',
   },
   orderHeaderRow: {
     flexDirection: 'row',
