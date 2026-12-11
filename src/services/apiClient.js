@@ -40,35 +40,108 @@ const getBaseUrl = () => {
 export const API_BASE_URL = getBaseUrl();
 
 const TOKEN_KEY = 'macra_rider_token';
+const REFRESH_TOKEN_KEY = 'macra_rider_refresh_token';
 let authToken = null;
+let refreshTokenValue = null;
+let refreshPromise = null;
 
-if (typeof window !== 'undefined' && window.localStorage) {
+const getWebStorage = () => {
+  if (typeof window === 'undefined') return null;
   try {
-    authToken = window.localStorage.getItem(TOKEN_KEY) || null;
-  } catch (e) {}
-}
+    return window.sessionStorage || null;
+  } catch {
+    return null;
+  }
+};
+
+(() => {
+  const storage = getWebStorage();
+  if (!storage) return;
+  try {
+    authToken = storage.getItem(TOKEN_KEY) || null;
+    refreshTokenValue = storage.getItem(REFRESH_TOKEN_KEY) || null;
+    if (window.localStorage) {
+      window.localStorage.removeItem(TOKEN_KEY);
+      window.localStorage.removeItem(REFRESH_TOKEN_KEY);
+    }
+  } catch {}
+})();
 
 export const setAuthToken = (token) => {
-  authToken = token;
-  if (typeof window !== 'undefined' && window.localStorage) {
+  authToken = token || null;
+  const storage = getWebStorage();
+  if (storage) {
     try {
-      if (token) {
-        window.localStorage.setItem(TOKEN_KEY, token);
-      } else {
-        window.localStorage.removeItem(TOKEN_KEY);
-      }
-    } catch (e) {}
+      if (token) storage.setItem(TOKEN_KEY, token);
+      else storage.removeItem(TOKEN_KEY);
+    } catch {}
   }
 };
 
 export const getAuthToken = () => {
-  if (!authToken && typeof window !== 'undefined' && window.localStorage) {
-    try {
-      authToken = window.localStorage.getItem(TOKEN_KEY) || null;
-    } catch (e) {}
+  if (!authToken) {
+    const storage = getWebStorage();
+    if (storage) {
+      try {
+        authToken = storage.getItem(TOKEN_KEY) || null;
+      } catch {}
+    }
   }
   return authToken;
 };
+
+export const setRefreshToken = (token) => {
+  refreshTokenValue = token || null;
+  const storage = getWebStorage();
+  if (storage) {
+    try {
+      if (token) storage.setItem(REFRESH_TOKEN_KEY, token);
+      else storage.removeItem(REFRESH_TOKEN_KEY);
+    } catch {}
+  }
+};
+
+export const getRefreshToken = () => {
+  if (!refreshTokenValue) {
+    const storage = getWebStorage();
+    if (storage) {
+      try {
+        refreshTokenValue = storage.getItem(REFRESH_TOKEN_KEY) || null;
+      } catch {}
+    }
+  }
+  return refreshTokenValue;
+};
+
+export async function tryRefreshAccessToken() {
+  const currentRefresh = getRefreshToken();
+  if (!currentRefresh) return false;
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: currentRefresh }),
+      });
+      const json = await response.json().catch(() => ({}));
+      const tokens = json?.data || json;
+      if (!response.ok || !tokens?.accessToken) {
+        setAuthToken(null);
+        setRefreshToken(null);
+        return false;
+      }
+      setAuthToken(tokens.accessToken);
+      if (tokens.refreshToken) setRefreshToken(tokens.refreshToken);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+  return refreshPromise;
+}
 
 /** Returns the signed-in rider's token. There is no automatic demo login. */
 export const ensureAuthToken = async () => getAuthToken();
@@ -118,6 +191,12 @@ async function request(endpoint, options = {}) {
     clearTimeout(timer);
 
     const json = await response.json().catch(() => ({}));
+    if (response.status === 401 && !endpoint.startsWith('/auth/') && !options._retried) {
+      const refreshed = await tryRefreshAccessToken();
+      if (refreshed) {
+        return request(endpoint, { ...options, _retried: true });
+      }
+    }
     if (!response.ok) {
       const errorMsg = json.message || json.error?.message || `Request failed with status ${response.status}`;
       const err = new Error(errorMsg);
@@ -163,6 +242,9 @@ export const ApiClient = {
       if (data.tokens?.accessToken) {
         setAuthToken(data.tokens.accessToken);
       }
+      if (data.tokens?.refreshToken) {
+        setRefreshToken(data.tokens.refreshToken);
+      }
       return data;
     },
 
@@ -173,10 +255,15 @@ export const ApiClient = {
       }),
 
     logout: async () => {
+      const rt = getRefreshToken();
       try {
-        await request('/auth/logout', { method: 'POST' });
+        await request('/auth/logout', {
+          method: 'POST',
+          ...(rt ? { body: JSON.stringify({ refreshToken: rt }) } : {}),
+        });
       } finally {
         setAuthToken(null);
+        setRefreshToken(null);
       }
     },
   },
@@ -199,13 +286,14 @@ export const ApiClient = {
         method: 'PATCH',
         body: JSON.stringify(vehicleData),
       }),
-    getStatus: () => request('/rider/me/status'),
+    getStatus: () => request('/rider/me/status', { forceRefresh: true }),
   },
 
   // ── Assignments ─────────────────────────────────────────────────────────────
   assignments: {
+    // Always fresh: a new delivery must show up as soon as it is assigned.
     list: (status) =>
-      request(`/assignments${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+      request(`/assignments${status ? `?status=${encodeURIComponent(status)}` : ''}`, { forceRefresh: true }),
     getById: (id) => request(`/assignments/${id}`),
     accept: (id) =>
       request(`/assignments/${id}/accept`, {
@@ -250,10 +338,15 @@ export const ApiClient = {
         method: 'POST',
       }),
 
-    markOrderDelivered: (assignmentId, orderId, deliveryCode, notes) =>
+    // COD orders must send the cash amount collected; the server checks it equals the amount due.
+    markOrderDelivered: (assignmentId, orderId, deliveryCode, notes, cashCollectedAmount) =>
       request(`/deliveries/assignments/${assignmentId}/orders/${orderId}/deliver`, {
         method: 'POST',
-        body: JSON.stringify({ deliveryCode, ...(notes ? { notes } : {}) }),
+        body: JSON.stringify({
+          deliveryCode,
+          ...(notes ? { notes } : {}),
+          ...(cashCollectedAmount != null ? { cashCollectedAmount } : {}),
+        }),
       }),
   },
 
@@ -275,12 +368,21 @@ export const ApiClient = {
 
   // ── Chat ────────────────────────────────────────────────────────────────────
   chat: {
-    getConversations: () => request('/chat/conversations'),
-    getConversationById: (id) => request(`/chat/conversations/${id}`),
-    sendMessage: (convId, text) =>
+    getConversations: () => request('/chat/conversations', { forceRefresh: true }),
+    getConversationById: (id, { limit = 40, before } = {}) => {
+      const qs = new URLSearchParams();
+      if (limit) qs.set('limit', String(limit));
+      if (before) qs.set('before', String(before));
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return request(`/chat/conversations/${id}${suffix}`, { forceRefresh: true });
+    },
+    sendMessage: (convId, text, clientMessageId = null) =>
       request(`/chat/conversations/${convId}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({
+          text,
+          ...(clientMessageId ? { clientMessageId } : {}),
+        }),
       }),
     markAsRead: (convId) =>
       request(`/chat/conversations/${convId}/read`, {

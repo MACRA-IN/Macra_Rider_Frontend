@@ -10,16 +10,36 @@ import {
 import { Palette } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { clearApiCache } from '@/services/apiClient';
+import { Icon } from './Icon';
 
 export function Header({
   title,
   subtitle,
   stage,
   onBack,
+  onRefresh,
+  showRefresh = true,
   rightAction,
   showBack = false,
 }) {
   const router = useRouter();
+  const [refreshing, setRefreshing] = React.useState(false);
+
+  const handleRefreshPress = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    clearApiCache();
+    try {
+      if (onRefresh) {
+        await onRefresh();
+      } else if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('macra:rider-refresh'));
+      }
+    } finally {
+      setTimeout(() => setRefreshing(false), 300);
+    }
+  };
 
   const handleBack = () => {
     if (onBack) {
@@ -56,7 +76,24 @@ export function Header({
           </View>
         </View>
 
-        {rightAction && <View style={styles.rightAction}>{rightAction}</View>}
+        {(showRefresh || rightAction) && (
+          <View style={styles.rightAction}>
+            {showRefresh && (
+              <Pressable
+                onPress={handleRefreshPress}
+                hitSlop={10}
+                style={({ pressed }) => [
+                  styles.refreshBtn,
+                  (pressed || refreshing) && styles.refreshBtnActive,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Refresh screen data">
+                <Icon name="refresh" size={18} color={Palette.ink} />
+              </Pressable>
+            )}
+            {rightAction}
+          </View>
+        )}
       </View>
     </View>
   );
@@ -112,5 +149,19 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
+  },
+  refreshBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Palette.white,
+    borderWidth: 1,
+    borderColor: Palette.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  refreshBtnActive: {
+    opacity: 0.65,
   },
 });

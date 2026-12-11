@@ -12,6 +12,7 @@ import {
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
 import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
+import { useRoadRoute } from '@/services/routeService';
 
 let WebView = null;
 if (Platform.OS !== 'web') {
@@ -22,10 +23,10 @@ if (Platform.OS !== 'web') {
   }
 }
 
-// Default Begumpet, Hyderabad coordinates
-const DEFAULT_BEGUMPET_COORDS = {
-  latitude: 17.4378,
-  longitude: 78.4586,
+// Default Macra Ameerpet, Hyderabad coordinates (Near AAA Mall Ameerpet)
+const DEFAULT_AMEERPET_COORDS = {
+  latitude: 17.437143,
+  longitude: 78.446064,
 };
 
 export function MapView({
@@ -53,8 +54,8 @@ export function MapView({
   onCloseMaximize,
   onToggleMaximize,
   showBottomLocationSheet = false,
-  locationSheetTitle = 'Srinivasa Nagar',
-  locationSheetSubtitle = 'Ameerpet, Srinivasa Nagar, Hyderabad',
+  locationSheetTitle = 'Macra Ameerpet',
+  locationSheetSubtitle = 'Near AAA Mall Ameerpet, Hyderabad',
   onConfirmLocation,
   mapMode = 'google', // Pure Google Maps navigation
   mapType = 'roadmap', // 'roadmap' | 'satellite'
@@ -133,7 +134,7 @@ export function MapView({
 
   // Exact Current Location calculation
   const resolvedCurrentLocationCoords =
-    currentLocationCoords || originCoords || coords || DEFAULT_BEGUMPET_COORDS;
+    currentLocationCoords || originCoords || coords || DEFAULT_AMEERPET_COORDS;
   const resolvedCurrentLocationName =
     (currentLocationName && currentLocationName !== 'Hyderabad, Hyderabad' ? currentLocationName : '') ||
     (originName && originName !== 'Hyderabad, Hyderabad' ? originName : '') ||
@@ -142,19 +143,15 @@ export function MapView({
     (suburb && city && suburb.toLowerCase() !== city.toLowerCase() ? `${suburb}, ${city}` : suburb || city) ||
     (coords ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}` : 'Current Location');
 
-  // Dynamic distance computation from Current Location to Destination
-  const liveDistance = targetCoords && resolvedCurrentLocationCoords
-    ? getDistanceTo(targetCoords.latitude, targetCoords.longitude)
-    : defaultDistance;
-
-  const liveEta = targetCoords && resolvedCurrentLocationCoords
-    ? getEtaTo(targetCoords.latitude, targetCoords.longitude)
-    : defaultEta;
+  // Dynamic road-based route, distance, and traffic-aware ETA via backend Google Routes API
+  const roadRoute = useRoadRoute(resolvedCurrentLocationCoords, targetCoords);
+  const liveDistance = roadRoute.distanceKm;
+  const liveEta = roadRoute.etaMinutes ?? (defaultEta ?? null);
 
   // External Google Maps directions URL (turn-by-turn two-wheeler dispatch route from Current Location to Destination)
   const googleMapsNavUrl = useMemo(() => {
-    const originLat = resolvedCurrentLocationCoords?.latitude || 17.3843;
-    const originLng = resolvedCurrentLocationCoords?.longitude || 78.4583;
+    const originLat = resolvedCurrentLocationCoords?.latitude || DEFAULT_AMEERPET_COORDS.latitude;
+    const originLng = resolvedCurrentLocationCoords?.longitude || DEFAULT_AMEERPET_COORDS.longitude;
 
     if (targetCoords) {
       return `https://www.google.com/maps/dir/?api=1&origin=${originLat},${originLng}&destination=${targetCoords.latitude},${targetCoords.longitude}&travelmode=two-wheeler`;
@@ -197,8 +194,8 @@ export function MapView({
   const resolvedHighlightZone = useMemo(() => {
     if (highlightZone) return Number(highlightZone);
     if (targetCoords?.latitude && targetCoords?.longitude) {
-      const kLat = DEFAULT_BEGUMPET_COORDS.latitude;
-      const kLng = DEFAULT_BEGUMPET_COORDS.longitude;
+      const kLat = DEFAULT_AMEERPET_COORDS.latitude;
+      const kLng = DEFAULT_AMEERPET_COORDS.longitude;
       const R = 6371;
       const dLat = ((targetCoords.latitude - kLat) * Math.PI) / 180;
       const dLon = ((targetCoords.longitude - kLng) * Math.PI) / 180;
@@ -253,12 +250,27 @@ export function MapView({
         longitude: resolvedCurrentLocationCoords.longitude,
       });
     }
+    if (roadRoute.coordinates?.length > 1) {
+      postToMap({
+        type: 'UPDATE_ROUTE',
+        coordinates: roadRoute.coordinates,
+        status: roadRoute.status,
+      });
+    }
   };
+
+  useEffect(() => {
+    postToMap({
+      type: 'UPDATE_ROUTE',
+      coordinates: roadRoute.coordinates || [],
+      status: roadRoute.status,
+    });
+  }, [roadRoute.coordinates, roadRoute.status]);
 
   // Google Maps embed URL: Explicitly connects Current Location (saddr) to Destination (daddr)
   const googleMapsEmbedUrl = useMemo(() => {
-    const originLat = resolvedCurrentLocationCoords?.latitude || 17.3843;
-    const originLng = resolvedCurrentLocationCoords?.longitude || 78.4583;
+    const originLat = resolvedCurrentLocationCoords?.latitude || DEFAULT_AMEERPET_COORDS.latitude;
+    const originLng = resolvedCurrentLocationCoords?.longitude || DEFAULT_AMEERPET_COORDS.longitude;
     const mapTypeParam = currentMapType === 'satellite' ? '&t=k' : '';
 
     if (targetCoords) {
@@ -269,11 +281,11 @@ export function MapView({
 
   // High-performance 60fps pan/drag/zoom Leaflet interactive navigation map HTML
   const interactiveMapHtml = useMemo(() => {
-    const originLat = initialOriginRef.current?.latitude || resolvedCurrentLocationCoords?.latitude || 17.4378;
-    const originLng = initialOriginRef.current?.longitude || resolvedCurrentLocationCoords?.longitude || 78.4482;
-    const destLat = targetCoords?.latitude || 17.4428;
-    const destLng = targetCoords?.longitude || 78.4586;
-    const destName = (destination || 'Destination').replace(/"/g, '\\"');
+    const originLat = initialOriginRef.current?.latitude || resolvedCurrentLocationCoords?.latitude || 17.437143;
+    const originLng = initialOriginRef.current?.longitude || resolvedCurrentLocationCoords?.longitude || 78.446064;
+    const destLat = targetCoords?.latitude || 17.437143;
+    const destLng = targetCoords?.longitude || 78.446064;
+    const destNameLiteral = JSON.stringify(String(destination || 'Destination')).replace(/</g, '\\u003c');
     const isSatellite = currentMapType === 'satellite';
 
     return `<!DOCTYPE html>
@@ -390,7 +402,7 @@ export function MapView({
     const originLng = ${originLng};
     const destLat = ${destLat};
     const destLng = ${destLng};
-    const destName = "${destName}";
+    const destName = ${destNameLiteral};
     const isSatellite = ${isSatellite};
 
     // Official Google Maps Roadmap Tiles (Direct from Google Maps mt0-mt3 tile servers)
@@ -451,33 +463,24 @@ export function MapView({
 
     let routeLine = null;
 
-    const osrmUrl = 'https://router.project-osrm.org/route/v1/driving/' + originLng + ',' + originLat + ';' + destLng + ',' + destLat + '?overview=full&geometries=geojson';
-    fetch(osrmUrl)
-      .then(res => res.json())
-      .then(data => {
-        if (data && data.routes && data.routes.length > 0) {
-          const coords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
-          routeLine = L.polyline(coords, {
-            color: '#FF2B85',
-            weight: 6,
-            opacity: 0.95,
-            lineJoin: 'round',
-            lineCap: 'round',
-          }).addTo(map);
-        } else {
-          fallbackLine();
-        }
-      })
-      .catch(() => fallbackLine());
-
-    function fallbackLine() {
-      routeLine = L.polyline([[originLat, originLng], [destLat, destLng]], {
-        color: '#FF2B85',
-        weight: 5,
-        opacity: 0.85,
-        dashArray: '6, 8'
+    window.updateRoutePolyline = function(coordsList, routeStatus) {
+      if (routeLine) {
+        map.removeLayer(routeLine);
+        routeLine = null;
+      }
+      if (!Array.isArray(coordsList) || coordsList.length < 2) {
+        return;
+      }
+      const latLngs = coordsList.map(c => [c.latitude, c.longitude]);
+      routeLine = L.polyline(latLngs, {
+        color: routeStatus === 'STALE' ? '#D97706' : '#FF2B85',
+        weight: 6,
+        opacity: 0.95,
+        dashArray: routeStatus === 'STALE' ? '6, 6' : null,
+        lineJoin: 'round',
+        lineCap: 'round',
       }).addTo(map);
-    }
+    };
 
     // ── Concentric Kitchen Delivery Radius Zones (1km, 2km, 3km) ────────────
     const zonesLayerGroup = L.layerGroup();
@@ -566,9 +569,27 @@ export function MapView({
       }
     };
 
+    let riderAnimFrame = null;
     window.updateRiderPosition = function(newLat, newLng, isFirstLock) {
       if (!newLat || !newLng) return;
-      riderMarker.setLatLng([newLat, newLng]);
+      const start = riderMarker.getLatLng();
+      if (riderAnimFrame) cancelAnimationFrame(riderAnimFrame);
+      const startedAt = performance.now();
+      const duration = 550;
+      function animStep(now) {
+        const t = Math.min(1, (now - startedAt) / duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        riderMarker.setLatLng([
+          start.lat + (newLat - start.lat) * ease,
+          start.lng + (newLng - start.lng) * ease,
+        ]);
+        if (t < 1) {
+          riderAnimFrame = requestAnimationFrame(animStep);
+        } else {
+          riderAnimFrame = null;
+        }
+      }
+      riderAnimFrame = requestAnimationFrame(animStep);
       if (isFirstLock && map) {
         map.panTo([newLat, newLng], { animate: true });
       }
@@ -598,6 +619,8 @@ export function MapView({
       if (!data) return;
       if (data.type === 'UPDATE_COORDS') {
         window.updateRiderPosition(data.latitude, data.longitude, data.isFirstLock);
+      } else if (data.type === 'UPDATE_ROUTE') {
+        window.updateRoutePolyline(data.coordinates, data.status);
       } else if (data.type === 'RECENTER') {
         window.recenterMap();
       } else if (data.type === 'SWITCH_LAYER') {
@@ -751,8 +774,13 @@ export function MapView({
         <View style={styles.bottomBarContainer} pointerEvents="box-none">
           <View style={styles.bottomRouteChip}>
             <Text style={styles.routeChipText}>
-              {liveDistance !== null ? `${liveDistance} km` : `${defaultDistance} km`} •{' '}
-              {liveEta !== null ? `${liveEta} min` : `${defaultEta} min`}
+              {roadRoute.status === 'UNAVAILABLE'
+                ? 'Route unavailable'
+                : roadRoute.status === 'LOADING' || roadRoute.status === 'IDLE'
+                ? 'Calculating road route...'
+                : `${liveDistance != null ? `${liveDistance} km` : 'Road route'} • ${
+                    liveEta != null ? `${liveEta} min` : 'Live ETA'
+                  }${roadRoute.status === 'STALE' ? ' (stale)' : ''}`}
             </Text>
           </View>
 

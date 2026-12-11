@@ -1,18 +1,21 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
-import { ApiClient, setAuthToken, getAuthToken } from '@/services/apiClient';
+import { ApiClient, setAuthToken, setRefreshToken, getAuthToken, getRefreshToken } from '@/services/apiClient';
 import { OrdersService } from '@/services/ordersService';
+import { LocationService } from '@/services/locationService';
+import { disconnectRiderSocket } from '@/services/socketClient';
 
 const SESSION_STORAGE_KEY = 'macra_rider_auth_session_v1';
 
 const getInitialSession = () => {
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (typeof window !== 'undefined' && window.sessionStorage) {
     try {
-      const data = window.localStorage.getItem(SESSION_STORAGE_KEY);
+      if (window.localStorage) window.localStorage.removeItem(SESSION_STORAGE_KEY);
+      const data = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
       if (data) {
         const parsed = JSON.parse(data);
-        // A session is only valid with a real server token.
-        if (parsed && parsed.isAuthenticated && getAuthToken()) {
+        // A session is only valid with a real server token or refresh token.
+        if (parsed && parsed.isAuthenticated && (getAuthToken() || getRefreshToken())) {
           return parsed;
         }
       }
@@ -26,6 +29,7 @@ const AuthContext = createContext(undefined);
 export function AuthProvider({ children }) {
   const initial = getInitialSession();
 
+  const [isHydrated, setIsHydrated] = useState(typeof window !== 'undefined');
   const [isAuthenticated, setIsAuthenticated] = useState(!!initial?.isAuthenticated);
   const [rider, setRider] = useState(initial?.rider || null);
   const [phoneNumber, setPhoneNumber] = useState(initial?.phoneNumber || '');
@@ -33,26 +37,37 @@ export function AuthProvider({ children }) {
   const [hasSeenSplash, setHasSeenSplash] = useState(!!initial?.hasSeenSplash);
 
   const saveSession = (authData) => {
-    if (typeof window !== 'undefined' && window.localStorage) {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
       try {
         if (authData) {
-          window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(authData));
+          window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(authData));
         } else {
-          window.localStorage.removeItem(SESSION_STORAGE_KEY);
+          window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
         }
       } catch (e) {}
     }
   };
 
-  // Refresh the rider profile from the server on start; an expired token ends the session.
+  // Rehydrate from localStorage on client mount (for static web exports) and refresh rider profile.
   useEffect(() => {
-    if (!initial?.isAuthenticated) return;
+    const restored = getInitialSession();
+    if (restored) {
+      setIsAuthenticated(true);
+      if (restored.rider) setRider(restored.rider);
+      if (restored.phoneNumber) setPhoneNumber(restored.phoneNumber);
+      if (restored.countryCode) setCountryCode(restored.countryCode);
+      if (restored.hasSeenSplash) setHasSeenSplash(true);
+    }
+    setIsHydrated(true);
+
+    const active = restored || initial;
+    if (!active?.isAuthenticated) return;
     ApiClient.raiders
       .getMe()
       .then((me) => {
         if (me) {
           setRider(me);
-          saveSession({ ...initial, rider: me });
+          saveSession({ ...active, rider: me });
         }
       })
       .catch((err) => {
@@ -114,6 +129,7 @@ export function AuthProvider({ children }) {
       setHasSeenSplash(true);
       setRider(profile);
       saveSession(session);
+      LocationService.syncNow?.(true);
       return { success: true };
     } catch (err) {
       return {
@@ -127,11 +143,14 @@ export function AuthProvider({ children }) {
 
   function logout() {
     try {
+      disconnectRiderSocket();
+      LocationService.stopTracking?.();
       ApiClient.auth.logout();
     } catch {
       // Ignore
     }
     setAuthToken(null);
+    setRefreshToken(null);
     setIsAuthenticated(false);
     setRider(null);
     setHasSeenSplash(false);
@@ -147,6 +166,7 @@ export function AuthProvider({ children }) {
   return (
     <AuthContext.Provider
       value={{
+        isHydrated,
         isAuthenticated,
         rider,
         phoneNumber,

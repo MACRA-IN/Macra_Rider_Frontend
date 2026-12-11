@@ -13,6 +13,7 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   Header,
   Icon,
   LoadingIndicator,
@@ -32,6 +33,7 @@ export default function OrderDetailsScreen() {
   const targetId = params.assignmentId;
   const [assignment, setAssignment] = useState(() => OrdersService.getCachedAssignmentById(targetId));
   const [loading, setLoading] = useState(() => !OrdersService.getCachedAssignmentById(targetId));
+  const [accepting, setAccepting] = useState(false);
 
   useEffect(() => {
     loadAssignment();
@@ -60,9 +62,11 @@ export default function OrderDetailsScreen() {
     });
   };
 
-  const kitchenMapUrl = assignment?.kitchen
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${assignment.kitchen.name}, ${assignment.kitchen.address || assignment.kitchen.location || ''}`)}`
-    : '#';
+  const kitchenMapUrl = assignment?.kitchen?.coordinates
+    ? `https://www.google.com/maps/search/?api=1&query=${assignment.kitchen.coordinates.latitude},${assignment.kitchen.coordinates.longitude}`
+    : assignment?.kitchen
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${assignment.kitchen.name}, ${assignment.kitchen.address || assignment.kitchen.location || ''}`)}`
+      : '#';
 
   const handleOpenKitchenLocation = () => {
     if (!assignment?.kitchen) return;
@@ -75,10 +79,33 @@ export default function OrderDetailsScreen() {
     }
   };
 
-  if (loading || !assignment) {
+  if (loading) {
     return (
       <ResponsiveContainer>
         <LoadingIndicator message="Loading assignment details..." fullScreen />
+      </ResponsiveContainer>
+    );
+  }
+
+  if (!assignment) {
+    return (
+      <ResponsiveContainer
+        scrollable={true}
+        header={
+          <Header
+            stage="06 / 12 · RIDER JOURNEY"
+            title="Order Details"
+            showBack
+            onBack={() => router.replace('/orders')}
+          />
+        }>
+        <EmptyState
+          icon="📋"
+          title="Assignment unavailable"
+          description="No active assignment details were found."
+          actionTitle="View Orders"
+          onAction={() => router.replace('/orders')}
+        />
       </ResponsiveContainer>
     );
   }
@@ -144,7 +171,10 @@ export default function OrderDetailsScreen() {
           </View>
 
           <View style={styles.badgeTimeRow}>
-            <Text style={styles.timeBadge}>Pickup by {assignment.pickupDeadline} (9 min)</Text>
+            <Text style={styles.timeBadge}>
+              Pickup by {assignment.pickupDeadline}
+              {assignment.etaMinutes ? ` (${assignment.etaMinutes} min)` : ''}
+            </Text>
             <View style={styles.kitchenRadarPill}>
               <Text style={styles.kitchenRadarText}>◎ 1KM · 2KM · 3KM RADAR</Text>
             </View>
@@ -154,7 +184,9 @@ export default function OrderDetailsScreen() {
 
         {/* Customer Delivery Stops Section */}
         <View style={styles.sectionHeadingRow}>
-          <Text style={[styles.sectionHeading, Typography.h3]}>Customer delivery stops (2)</Text>
+          <Text style={[styles.sectionHeading, Typography.h3]}>
+            Customer delivery stops ({assignment.orders?.length || 0})
+          </Text>
           <Text style={styles.sequenceNote}>Sequential route</Text>
         </View>
 
@@ -207,7 +239,7 @@ export default function OrderDetailsScreen() {
                       📍 {ord.customer.address}
                     </Text>
                     <Text style={styles.customerOrderMeta}>
-                      {ord.items.length} items · ₹{ord.payment.amount} · Paid online
+                      {ord.items.length} items · {ord.payment?.status || (ord.payment?.amount != null ? `₹${ord.payment.amount}` : '')}
                     </Text>
                   </View>
                 </View>
@@ -227,18 +259,53 @@ export default function OrderDetailsScreen() {
 
         {/* CTA Button to Kitchen Navigation */}
         <View style={styles.ctaWrapper}>
-          <Button
-            title="Navigate to kitchen"
-            onPress={() =>
-              router.push({
-                pathname: '/kitchen-pickup',
-                params: { assignmentId: assignment.id },
-              })
-            }
-            size="lg"
-            fullWidth
-            leftIcon={<Icon name="route" size={18} color="#FFFFFF" />}
-          />
+          {(() => {
+            const st = String(assignment?.status || '').toLowerCase();
+            const isAssigned = st === 'assigned';
+            const isOngoing = ['picked_up', 'out_for_delivery', 'ongoing'].includes(st);
+            return (
+              <Button
+                title={
+                  isOngoing
+                    ? 'Continue to delivery'
+                    : isAssigned
+                      ? 'Accept & Navigate to kitchen'
+                      : 'Navigate to kitchen'
+                }
+                loading={accepting}
+                disabled={accepting}
+                onPress={async () => {
+                  if (isOngoing) {
+                    router.push({
+                      pathname: '/tracking',
+                      params: { assignmentId: assignment.id },
+                    });
+                    return;
+                  }
+                  if (isAssigned) {
+                    setAccepting(true);
+                    try {
+                      const updated = await OrdersService.acceptAssignment(assignment.id);
+                      if (updated) setAssignment(updated);
+                    } catch (err) {
+                      alert(err?.message || 'Could not accept this assignment. Please refresh.');
+                      setAccepting(false);
+                      loadAssignment();
+                      return;
+                    }
+                    setAccepting(false);
+                  }
+                  router.push({
+                    pathname: '/kitchen-pickup',
+                    params: { assignmentId: assignment.id },
+                  });
+                }}
+                size="lg"
+                fullWidth
+                leftIcon={<Icon name="route" size={18} color="#FFFFFF" />}
+              />
+            );
+          })()}
           <Text style={styles.ctaGuidance}>
             Next step: reach {assignment?.kitchen?.name || 'the kitchen'} to collect{' '}
             {assignment?.orders?.length === 1 ? 'the order' : `all ${assignment?.orders?.length || 0} orders`}.

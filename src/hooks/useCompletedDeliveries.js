@@ -28,5 +28,5 @@ export function useCompletedDeliveries() {
   }, [load]);
 
   const deliveredOrders = items.reduce((sum, item) => sum + item.ordersCount, 0);
-  return { items, loading, error, reload: load, deliveredOrders };
+  return { items, loading, error, reload: load, refresh: load, deliveredOrders };
 }

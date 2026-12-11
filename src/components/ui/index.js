@@ -10,4 +10,5 @@ export { MapView } from './MapView';
 export { MiniMapView } from './MiniMapView';
 export { OtpInput } from './OtpInput';
 export { ResponsiveContainer } from './ResponsiveContainer';
+export { Skeleton, RiderSkeleton } from './Skeleton';
 export { SwipeButton } from './SwipeButton';

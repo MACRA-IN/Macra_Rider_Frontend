@@ -3,11 +3,21 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Palette } from '@/constants/colors';
 import { Typography } from '@/constants/typography';
+import { RiderSkeleton } from './Skeleton';
 
 export function LoadingIndicator({
   message = 'Loading...',
   fullScreen = false,
+  variant = 'list',
+  spinner = false,
 }) {
+  if (fullScreen && !spinner) {
+    return (
+      <View style={styles.skeletonWrap}>
+        <RiderSkeleton variant={variant} />
+      </View>
+    );
+  }
   return (
     <View style={[styles.container, fullScreen && styles.fullScreen]}>
       <ActivityIndicator size="large" color={Palette.primary} />
@@ -17,6 +27,9 @@ export function LoadingIndicator({
 }
 
 const styles = StyleSheet.create({
+  skeletonWrap: {
+    flex: 1,
+  },
   container: {
     padding: 24,
     alignItems: 'center',

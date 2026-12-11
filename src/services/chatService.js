@@ -1,8 +1,8 @@
 import { ApiClient } from './apiClient';
 
 /**
- * Rider chat, always from the rider backend (/chat/conversations).
- * The last server copy is kept in memory for instant re-render; failures are reported, never faked.
+ * Rider chat backed by /chat/conversations + real-time Socket.IO events.
+ * Supports cursor pagination, optimistic UI reconciliation via clientMessageId, and zero mock data.
  */
 let conversationsState = [];
 
@@ -23,21 +23,38 @@ export const ChatService = {
     return clone(conversationsState);
   },
 
-  async getConversationById(id) {
+  async getConversationById(id, opts = {}) {
     try {
-      const res = await ApiClient.chat.getConversationById(id);
-      if (res) return clone(res);
+      const res = await ApiClient.chat.getConversationById(id, opts);
+      if (res) {
+        conversationsState = conversationsState.map((c) => (c.id === id ? res : c));
+        return clone(res);
+      }
     } catch {
       // Offline: fall back to the last server copy.
     }
     return clone(conversationsState.find((c) => c.id === id) || null);
   },
 
-  /** Returns the saved message, or throws if the server did not accept it. */
-  async sendMessage(convId, text) {
-    const res = await ApiClient.chat.sendMessage(convId, text);
+  async sendMessage(convId, text, clientMessageId = null) {
+    const res = await ApiClient.chat.sendMessage(convId, text, clientMessageId);
     const conv = conversationsState.find((c) => c.id === convId);
-    if (conv && res) conv.messages = [...(conv.messages || []), res];
+    if (conv && res) {
+      const existingIdx = (conv.messages || []).findIndex(
+        (m) => m.id === res.id || (clientMessageId && m.clientMessageId === clientMessageId)
+      );
+      if (existingIdx >= 0) {
+        conv.messages[existingIdx] = res;
+      } else {
+        conv.messages = [...(conv.messages || []), res];
+      }
+    }
     return clone(res);
+  },
+
+  async markAsRead(convId) {
+    try {
+      await ApiClient.chat.markAsRead(convId);
+    } catch {}
   },
 };

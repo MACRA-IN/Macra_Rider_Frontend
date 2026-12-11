@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Linking,
   Platform,
@@ -26,12 +26,16 @@ import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useAuth } from '@/context/AuthContext';
+import { ApiClient } from '@/services/apiClient';
 import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
 import { LocationService } from '@/services/locationService';
 import { normalizeRider } from '@/services/riderProfile';
 import { NotificationService } from '@/services/notificationService';
+import { NotificationsService } from '@/services/notificationsService';
 import { OrdersService } from '@/services/ordersService';
 import { getOrderZone } from '@/services/zoneService';
+
+const DONE_ASSIGNMENT_STATUSES = ['completed', 'delivered', 'cancelled', 'rejected'];
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -39,9 +43,14 @@ export default function DashboardScreen() {
 
   const [activeAssignment, setActiveAssignment] = useState(() => {
     const cached = OrdersService.getCachedAssignments();
-    return cached && cached.length > 0 ? cached[0] : null;
+    return (cached || []).find((a) => !DONE_ASSIGNMENT_STATUSES.includes(String(a.status || '').toLowerCase())) || null;
   });
-  const [isOnline, setIsOnline] = useState(true);
+  const [allAssignments, setAllAssignments] = useState(() => OrdersService.getCachedAssignments() || []);
+  const [liveStatus, setLiveStatus] = useState(null);
+  // Online/offline is stored on the rider service (Admin reads it from there), so start from the
+  // server's value instead of assuming "online".
+  const [isOnline, setIsOnline] = useState(() => Boolean(rider?.isOnline));
+  const [savingAvailability, setSavingAvailability] = useState(false);
   const [loading, setLoading] = useState(() => {
     const cached = OrdersService.getCachedAssignments();
     return !(cached && cached.length > 0);
@@ -51,12 +60,48 @@ export default function DashboardScreen() {
 
   const { coords, accuracy, isLive, network, address, suburb, city, displayAddress, getDistanceTo, getEtaTo } =
     useRealtimeLocation();
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const currentRider = normalizeRider(rider);
+
+  const loadUnreadNotifications = async () => {
+    try {
+      const list = await NotificationsService.getNotifications();
+      setUnreadNotifications(Array.isArray(list) ? list.filter((n) => !n.read).length : 0);
+    } catch {}
+  };
+
+  const loadStatus = () => {
+    ApiClient.raiders
+      .getStatus()
+      .then((status) => {
+        if (status) {
+          setLiveStatus(status);
+          if (typeof status.isOnline === 'boolean') setIsOnline(status.isOnline);
+        }
+      })
+      .catch(() => {});
+  };
 
   useEffect(() => {
     loadAssignment();
+    loadUnreadNotifications();
     checkLocationPermission();
+    loadStatus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // While online, look for newly assigned deliveries and updated metrics every 15 seconds.
+  useEffect(() => {
+    if (!isOnline) return undefined;
+    loadAssignment();
+    loadStatus();
+    const timer = setInterval(() => {
+      loadAssignment();
+      loadStatus();
+    }, 15000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOnline]);
 
   const checkLocationPermission = async () => {
     const perm = await LocationService.checkPermissions();
@@ -65,56 +110,124 @@ export default function DashboardScreen() {
     }
   };
 
+  const loadedOnce = useRef(false);
   const loadAssignment = async () => {
-    if (!activeAssignment) {
-      setLoading(true);
-    }
+    if (!loadedOnce.current) setLoading(true);
+    loadedOnce.current = true;
     try {
       const all = await OrdersService.getAssignments();
-      if (all && all.length > 0) {
-        setActiveAssignment(all[0]);
-      }
+      setAllAssignments(Array.isArray(all) ? all : []);
+      // Only an unfinished job is "active"; finished ones stay in history.
+      const DONE = ['completed', 'delivered', 'cancelled', 'rejected'];
+      const current = (all || []).find((a) => !DONE.includes(String(a.status || '').toLowerCase()));
+      setActiveAssignment(current || null);
     } finally {
       setLoading(false);
     }
   };
 
   const kitchenToUse = useMemo(() => {
-    return (
-      activeAssignment?.kitchen || {
-        id: 'k-green-table',
-        name: 'Macra Cloud Kitchen',
-        location: suburb ? `${suburb} Hub` : 'Local Hub',
-        address: address || `${suburb || 'Local Zone'}, ${city || 'India'}`,
-        phone: '040 4123 8920',
-        coordinates: coords
-          ? { latitude: coords.latitude + 0.005, longitude: coords.longitude + 0.005 }
-          : { latitude: 17.3850, longitude: 78.4867 },
+    return activeAssignment?.kitchen || null;
+  }, [activeAssignment]);
+
+  const liveMetrics = useMemo(() => {
+    const serverMetrics = liveStatus?.todayMetrics || currentRider.todayMetrics || {};
+    if (!Array.isArray(allAssignments) || allAssignments.length === 0) {
+      return {
+        activeOrders: serverMetrics.activeOrders ?? 0,
+        delivered: serverMetrics.delivered ?? 0,
+        orders: serverMetrics.orders ?? 0,
+      };
+    }
+
+    const istKey = (val) => {
+      if (!val) return null;
+      const d = new Date(val);
+      if (Number.isNaN(d.getTime())) return null;
+      try {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+      } catch {
+        return d.toISOString().slice(0, 10);
       }
-    );
-  }, [activeAssignment, coords, suburb, address, city]);
+    };
+    const todayKey = istKey(new Date());
+    const DONE_ASG = new Set(['completed', 'delivered', 'cancelled', 'rejected']);
+    const COMPLETED_ASG = new Set(['completed', 'delivered']);
+
+    let activeOrders = 0;
+    let delivered = 0;
+    let orders = 0;
+
+    for (const asg of allAssignments) {
+      const aStatus = String(asg.status || '').toLowerCase();
+      const isCancelled = aStatus === 'cancelled' || aStatus === 'rejected';
+      const isDone = DONE_ASG.has(aStatus);
+      const isCompleted = COMPLETED_ASG.has(aStatus);
+
+      for (const ord of asg.orders || []) {
+        const oStatus = String(ord.status || '').toLowerCase();
+        if (isCancelled || oStatus === 'cancelled') continue;
+        const isOrdDelivered = oStatus === 'delivered' || isCompleted;
+
+        if (!isDone && !isOrdDelivered) activeOrders += 1;
+        if (isOrdDelivered && istKey(ord.deliveredAt || asg.completedAt || ord.updatedAt || asg.updatedAt) === todayKey) {
+          delivered += 1;
+        }
+        const createdKey = istKey(ord.createdAt || asg.assignedAt || asg.createdAt);
+        const deliveredKey = istKey(ord.deliveredAt || asg.completedAt);
+        if (createdKey === todayKey || deliveredKey === todayKey || (!isDone && !isOrdDelivered)) {
+          orders += 1;
+        }
+      }
+    }
+
+    return {
+      activeOrders: liveStatus?.todayMetrics ? liveStatus.todayMetrics.activeOrders : activeOrders,
+      delivered: liveStatus?.todayMetrics ? liveStatus.todayMetrics.delivered : delivered,
+      orders: liveStatus?.todayMetrics ? liveStatus.todayMetrics.orders : orders,
+    };
+  }, [allAssignments, liveStatus, currentRider.todayMetrics]);
 
   const dynamicKitchenDistance =
     kitchenToUse?.coordinates && coords
       ? getDistanceTo(kitchenToUse.coordinates.latitude, kitchenToUse.coordinates.longitude)
-      : activeAssignment?.distanceKm || 1.2;
+      : activeAssignment?.distanceKm ?? null;
 
   const dynamicKitchenEta =
     kitchenToUse?.coordinates && coords
       ? getEtaTo(kitchenToUse.coordinates.latitude, kitchenToUse.coordinates.longitude)
-      : activeAssignment?.etaMinutes || 4;
+      : activeAssignment?.etaMinutes ?? null;
 
-  const kitchenMapUrl =
-    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${kitchenToUse.name}, ${kitchenToUse.address}`)}`;
+  const kitchenMapUrl = kitchenToUse?.coordinates
+    ? coords
+      ? `https://www.google.com/maps/dir/?api=1&origin=${coords.latitude},${coords.longitude}&destination=${kitchenToUse.coordinates.latitude},${kitchenToUse.coordinates.longitude}&travelmode=two-wheeler`
+      : `https://www.google.com/maps/search/?api=1&query=${kitchenToUse.coordinates.latitude},${kitchenToUse.coordinates.longitude}`
+    : kitchenToUse
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+          `${kitchenToUse.name || 'Macra Ameerpet'}, ${kitchenToUse.address || kitchenToUse.location || 'Near AAA Mall Ameerpet'}`
+        )}`
+      : '#';
 
   const greetingServiceZone = useMemo(() => {
-    return `${suburb || 'Begumpet'}, ${city || 'Hyderabad'}`;
+    return `${suburb || 'Ameerpet'}, ${city || 'Hyderabad'}`;
   }, [suburb, city]);
 
-  const toggleAvailability = (val) => {
+  const toggleAvailability = async (val) => {
+    if (savingAvailability) return;
+    const previous = isOnline;
     setIsOnline(val);
-    setStatusToast(val ? 'You’re online · Ready for assignments' : 'You’re offline · Shift paused');
-    setTimeout(() => setStatusToast(''), 2500);
+    setSavingAvailability(true);
+    try {
+      const updated = await ApiClient.raiders.updateAvailability(val);
+      if (updated && typeof updated.isOnline === 'boolean') setIsOnline(updated.isOnline);
+      setStatusToast(val ? 'You’re online · Ready for assignments' : 'You’re offline · Shift paused');
+    } catch (err) {
+      setIsOnline(previous);
+      setStatusToast(err?.message || 'Could not update your status. Check your connection and try again.');
+    } finally {
+      setSavingAvailability(false);
+      setTimeout(() => setStatusToast(''), 2500);
+    }
   };
 
   const handleOpenKitchenLocation = () => {
@@ -137,7 +250,7 @@ export default function DashboardScreen() {
   if (loading) {
     return (
       <ResponsiveContainer>
-        <LoadingIndicator message="Initializing Rider Session..." fullScreen />
+        <LoadingIndicator variant="dashboard" fullScreen />
       </ResponsiveContainer>
     );
   }
@@ -149,6 +262,11 @@ export default function DashboardScreen() {
         <Header
           stage="04 / 12 · RIDER JOURNEY"
           title="Active Duty"
+          onRefresh={() => {
+            loadAssignment();
+            loadStatus();
+            loadUnreadNotifications();
+          }}
           rightAction={
             <View style={styles.headerRightActions}>
               <Pressable
@@ -158,7 +276,7 @@ export default function DashboardScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Open customer & dispatch chat">
                 <Icon name="chat" size={20} color={Palette.ink} />
-                <View style={styles.chatActiveDot} />
+                {activeAssignment ? <View style={styles.chatActiveDot} /> : null}
               </Pressable>
 
               <Pressable
@@ -168,9 +286,11 @@ export default function DashboardScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Notifications">
                 <Icon name="bell" size={20} color={Palette.ink} />
-                <View style={styles.bellBadge}>
-                  <Text style={styles.bellBadgeText}>2</Text>
-                </View>
+                {unreadNotifications > 0 ? (
+                  <View style={styles.bellBadge}>
+                    <Text style={styles.bellBadgeText}>{unreadNotifications}</Text>
+                  </View>
+                ) : null}
               </Pressable>
             </View>
           }
@@ -278,7 +398,7 @@ export default function DashboardScreen() {
             onPress={() => router.push({ pathname: '/orders', params: { tab: 'assigned' } })}
             style={({ pressed }) => [styles.metricTile, pressed && styles.metricTilePressed]}>
             <Text style={[styles.metricNumber, { color: Palette.primary }]}>
-              {currentRider.todayMetrics.activeOrders}
+              {liveMetrics.activeOrders}
             </Text>
             <Text style={styles.metricLabel}>Active orders</Text>
           </Pressable>
@@ -287,7 +407,7 @@ export default function DashboardScreen() {
             onPress={() => router.push({ pathname: '/orders', params: { tab: 'completed' } })}
             style={({ pressed }) => [styles.metricTile, pressed && styles.metricTilePressed]}>
             <Text style={styles.metricNumber}>
-              {currentRider.todayMetrics.delivered}
+              {liveMetrics.delivered}
             </Text>
             <Text style={styles.metricLabel}>Delivered</Text>
           </Pressable>
@@ -295,7 +415,7 @@ export default function DashboardScreen() {
           <Pressable
             onPress={() => router.push({ pathname: '/orders', params: { tab: 'assigned' } })}
             style={({ pressed }) => [styles.metricTile, pressed && styles.metricTilePressed]}>
-            <Text style={styles.metricNumber}>{currentRider.todayMetrics.orders}</Text>
+            <Text style={styles.metricNumber}>{liveMetrics.orders}</Text>
             <Text style={styles.metricLabel}>Today’s orders</Text>
           </Pressable>
         </View>
@@ -309,12 +429,16 @@ export default function DashboardScreen() {
         </View>
 
         <MiniMapView
-          destination={activeAssignment?.kitchen?.name || 'Macra Cloud Kitchen'}
-          destinationAddress={kitchenToUse?.address || kitchenToUse?.location}
+          destination={activeAssignment?.kitchen?.name || 'Macra Ameerpet'}
+          destinationAddress={kitchenToUse?.address || kitchenToUse?.location || 'Near AAA Mall Ameerpet'}
           currentLocationName={displayAddress || (suburb && city && suburb.toLowerCase() !== city.toLowerCase() ? `${suburb}, ${city}` : suburb || address || 'Current Location')}
-          district={suburb ? suburb.toUpperCase() : 'LOCAL ZONE'}
-          targetCoords={kitchenToUse?.coordinates}
-          highlightZone={activeAssignment?.orders?.[0] ? getOrderZone(activeAssignment.orders[0], kitchenToUse).zoneNumber : null}
+          district={suburb ? suburb.toUpperCase() : 'AMEERPET'}
+          targetCoords={kitchenToUse?.coordinates || { latitude: 17.437143, longitude: 78.446064 }}
+          highlightZone={
+            activeAssignment?.orders?.[0] && kitchenToUse
+              ? getOrderZone(activeAssignment.orders[0], kitchenToUse)?.zoneNumber
+              : null
+          }
           style={styles.miniMapCard}
         />
 
@@ -322,7 +446,11 @@ export default function DashboardScreen() {
         <View style={[styles.sectionHeaderRow, { marginTop: Spacing.lg }]}>
           <Text style={[styles.sectionTitle, Typography.h3]}>Active kitchen</Text>
           <Text style={styles.sectionSubtitle}>
-            {kitchenToUse?.location ? `${kitchenToUse.location} · 2 orders` : `${suburb || 'Local Zone'} · 2 orders`}
+            {activeAssignment
+              ? `${kitchenToUse?.location || suburb || 'Local Zone'} · ${activeAssignment.orders?.length || 0} ${
+                  activeAssignment.orders?.length === 1 ? 'order' : 'orders'
+                }`
+              : 'Waiting for assignment'}
           </Text>
         </View>
 
@@ -355,17 +483,28 @@ export default function DashboardScreen() {
               accessibilityLabel={`Open location of ${kitchenToUse.name} on Google Maps`}>
               <Icon name="map-pin" size={14} color={Palette.primary} />
               <Text style={styles.kitchenLocation}>
-                {kitchenToUse.location || 'Near Begumpet Metro Station'}
+                {kitchenToUse.location || kitchenToUse.address || ''}
               </Text>
               <Text style={styles.arrowIcon}>↗</Text>
             </Pressable>
 
             <View style={styles.metaBadgeRow}>
-              <Text style={styles.metaBadge}>2 orders · 2 stops</Text>
               <Text style={styles.metaBadge}>
-                {dynamicKitchenDistance !== null ? `${dynamicKitchenDistance} km` : '1.4 km'} · {dynamicKitchenEta !== null ? `${dynamicKitchenEta} min` : '5 min'}
+                {activeAssignment.orders?.length || 1} {(activeAssignment.orders?.length || 1) === 1 ? 'order' : 'orders'}
               </Text>
-              <Text style={styles.metaBadge}>Pickup by {activeAssignment.pickupDeadline}</Text>
+              {dynamicKitchenDistance !== null || dynamicKitchenEta !== null ? (
+                <Text style={styles.metaBadge}>
+                  {[
+                    dynamicKitchenDistance !== null ? `${dynamicKitchenDistance} km` : null,
+                    dynamicKitchenEta !== null ? `${dynamicKitchenEta} min` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              ) : null}
+              {activeAssignment.pickupDeadline ? (
+                <Text style={styles.metaBadge}>Pickup by {activeAssignment.pickupDeadline}</Text>
+              ) : null}
             </View>
 
             <View style={styles.divider} />
@@ -389,7 +528,7 @@ export default function DashboardScreen() {
                       </Text>
                     </View>
                     <Text style={styles.orderCustomer}>· {ord.customer.name}</Text>
-                    <Text style={styles.orderPrice}>· ₹{ord.payment.amount}</Text>
+                    <Text style={styles.orderPrice}>· {ord.payment?.method === 'cod' ? `COD ₹${ord.payment.amountToCollect}` : ord.payment?.amount != null ? `₹${ord.payment.amount}` : ''}</Text>
                   </View>
                 );
               })}
