@@ -1,556 +1,484 @@
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Linking,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { LocationPermissionModal } from '@/components/LocationPermissionModal';
 import {
   Badge,
+  BrandHeader,
   Button,
   Card,
-  Header,
+  DeliveryMap,
+  HeaderIconButton,
   Icon,
-  LoadingIndicator,
-  MiniMapView,
   ResponsiveContainer,
+  RouteSummary,
+  Skeleton,
 } from '@/components/ui';
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useAuth } from '@/context/AuthContext';
-import { ApiClient } from '@/services/apiClient';
-import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
+import { useLocationStatus } from '@/hooks/useLocationStatus';
+import { ApiClient, clearApiCache } from '@/services/apiClient';
+import {
+  assignmentStatus,
+  callNumber,
+  firstName,
+  greeting,
+  isCod,
+  itemCount,
+  kitchenProgress,
+  openDirections,
+  ORDER_STATE,
+  ordersCountLabel,
+  readablePlace,
+  rupees,
+  todayLabel,
+} from '@/services/display';
 import { LocationService } from '@/services/locationService';
-import { normalizeRider } from '@/services/riderProfile';
 import { NotificationService } from '@/services/notificationService';
 import { NotificationsService } from '@/services/notificationsService';
 import { OrdersService } from '@/services/ordersService';
-import { getOrderZone } from '@/services/zoneService';
+import { normalizeRider } from '@/services/riderProfile';
+import { toPoint, useRoadRoute } from '@/services/routeService';
+import { onRiderSocketReconnect, subscribeRiderSocket } from '@/services/socketClient';
+import { formatRadius, getOrderZone, kitchenCoverage } from '@/services/zoneService';
 
-const DONE_ASSIGNMENT_STATUSES = ['completed', 'delivered', 'cancelled', 'rejected'];
+const DONE = ['completed', 'delivered', 'cancelled', 'rejected'];
+const ON_THE_ROAD = ['picked_up', 'out_for_delivery', 'ongoing'];
+const isActive = (a) => !DONE.includes(String(a?.status || '').toLowerCase());
 
-export default function DashboardScreen() {
+function istDay(val) {
+  if (!val) return null;
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return null;
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+}
+
+export default function HomeScreen() {
   const router = useRouter();
-  const { isAuthenticated, hasSeenSplash, rider } = useAuth();
-
-  const [activeAssignment, setActiveAssignment] = useState(() => {
-    const cached = OrdersService.getCachedAssignments();
-    return (cached || []).find((a) => !DONE_ASSIGNMENT_STATUSES.includes(String(a.status || '').toLowerCase())) || null;
-  });
-  const [allAssignments, setAllAssignments] = useState(() => OrdersService.getCachedAssignments() || []);
-  const [liveStatus, setLiveStatus] = useState(null);
-  // Online/offline is stored on the rider service (Admin reads it from there), so start from the
-  // server's value instead of assuming "online".
-  const [isOnline, setIsOnline] = useState(() => Boolean(rider?.isOnline));
-  const [savingAvailability, setSavingAvailability] = useState(false);
-  const [loading, setLoading] = useState(() => {
-    const cached = OrdersService.getCachedAssignments();
-    return !(cached && cached.length > 0);
-  });
-  const [statusToast, setStatusToast] = useState('');
-  const [showLocationModal, setShowLocationModal] = useState(false);
-
-  const { coords, accuracy, isLive, network, address, suburb, city, displayAddress, getDistanceTo, getEtaTo } =
-    useRealtimeLocation();
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const { rider } = useAuth();
   const currentRider = normalizeRider(rider);
 
-  const loadUnreadNotifications = async () => {
+  const [assignments, setAssignments] = useState(() => OrdersService.getCachedAssignments() || []);
+  const [liveStatus, setLiveStatus] = useState(null);
+  const [isOnline, setIsOnline] = useState(() => Boolean(rider?.isOnline));
+  const [savingAvailability, setSavingAvailability] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState('');
+  const [loading, setLoading] = useState(() => !(OrdersService.getCachedAssignments() || []).length);
+  const [toast, setToast] = useState('');
+  const [showLocationModal, setShowLocationModal] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const toastTimer = useRef(null);
+
+  const location = useLocationStatus();
+  const { coords, displayAddress } = location;
+
+  const showToast = (message) => {
+    setToast(message);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 4000);
+  };
+
+  const loadUnread = async () => {
     try {
       const list = await NotificationsService.getNotifications();
-      setUnreadNotifications(Array.isArray(list) ? list.filter((n) => !n.read).length : 0);
-    } catch {}
-  };
-
-  const loadStatus = () => {
-    ApiClient.raiders
-      .getStatus()
-      .then((status) => {
-        if (status) {
-          setLiveStatus(status);
-          if (typeof status.isOnline === 'boolean') setIsOnline(status.isOnline);
-        }
-      })
-      .catch(() => {});
-  };
-
-  useEffect(() => {
-    loadAssignment();
-    loadUnreadNotifications();
-    checkLocationPermission();
-    loadStatus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // While online, look for newly assigned deliveries and updated metrics every 15 seconds.
-  useEffect(() => {
-    if (!isOnline) return undefined;
-    loadAssignment();
-    loadStatus();
-    const timer = setInterval(() => {
-      loadAssignment();
-      loadStatus();
-    }, 15000);
-    return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOnline]);
-
-  const checkLocationPermission = async () => {
-    const perm = await LocationService.checkPermissions();
-    if (!perm.granted) {
-      setShowLocationModal(true);
+      setUnread(Array.isArray(list) ? list.filter((n) => !n.read).length : 0);
+    } catch {
+      // Keep the last known count; never invent one.
     }
   };
 
-  const loadedOnce = useRef(false);
-  const loadAssignment = async () => {
-    if (!loadedOnce.current) setLoading(true);
-    loadedOnce.current = true;
+  const loadStatus = () =>
+    ApiClient.raiders
+      .getStatus()
+      .then((status) => {
+        if (!status) return;
+        setLiveStatus(status);
+        if (typeof status.isOnline === 'boolean') setIsOnline(status.isOnline);
+      })
+      .catch(() => {});
+
+  const loadAssignments = async () => {
     try {
       const all = await OrdersService.getAssignments();
-      setAllAssignments(Array.isArray(all) ? all : []);
-      // Only an unfinished job is "active"; finished ones stay in history.
-      const DONE = ['completed', 'delivered', 'cancelled', 'rejected'];
-      const current = (all || []).find((a) => !DONE.includes(String(a.status || '').toLowerCase()));
-      setActiveAssignment(current || null);
+      setAssignments(Array.isArray(all) ? all : []);
     } finally {
       setLoading(false);
     }
   };
 
-  const kitchenToUse = useMemo(() => {
-    return activeAssignment?.kitchen || null;
-  }, [activeAssignment]);
+  const refreshAll = async () => {
+    await Promise.all([loadAssignments(), loadStatus(), loadUnread()]);
+  };
 
-  const liveMetrics = useMemo(() => {
-    const serverMetrics = liveStatus?.todayMetrics || currentRider.todayMetrics || {};
-    if (!Array.isArray(allAssignments) || allAssignments.length === 0) {
-      return {
-        activeOrders: serverMetrics.activeOrders ?? 0,
-        delivered: serverMetrics.delivered ?? 0,
-        orders: serverMetrics.orders ?? 0,
-      };
-    }
+  useEffect(() => {
+    NotificationService.init().catch(() => {});
+    // Initial fetch on mount; state is only set after the requests resolve.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    refreshAll();
+    LocationService.checkPermissions().then((p) => !p.granted && setShowLocationModal(true));
+    return () => clearTimeout(toastTimer.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-    const istKey = (val) => {
-      if (!val) return null;
-      const d = new Date(val);
-      if (Number.isNaN(d.getTime())) return null;
-      try {
-        return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
-      } catch {
-        return d.toISOString().slice(0, 10);
-      }
+  // Realtime: new assignments, kitchen ready, cancellations and delivery-area changes; 15 s fallback while online.
+  useEffect(() => {
+    const offs = [
+      subscribeRiderSocket('assignment:assigned', (evt) => {
+        loadAssignments();
+        loadUnread();
+        const count = Array.isArray(evt?.orders) ? evt.orders.length : 1;
+        showToast(`New delivery assigned · ${ordersCountLabel(count)}`);
+        NotificationService.notifyNewAssignment(evt?.assignmentCode || 'New delivery', evt?.kitchenName || 'Macra').catch(() => {});
+      }),
+      subscribeRiderSocket('assignment:order_ready', (evt) => {
+        loadAssignments();
+        loadUnread();
+        showToast(evt?.orderNumber ? `Order ${evt.orderNumber} is ready for pickup` : 'An order is ready for pickup');
+        NotificationService.notifyOrderReady(evt?.orderNumber || 'Order', evt?.kitchenName || 'Macra').catch(() => {});
+      }),
+      subscribeRiderSocket('assignment:updated', () => loadAssignments()),
+      subscribeRiderSocket('assignment:order_cancelled', () => {
+        loadAssignments();
+        loadUnread();
+      }),
+      subscribeRiderSocket('kitchen:coverage-updated', () => {
+        clearApiCache();
+        loadAssignments();
+      }),
+      onRiderSocketReconnect(() => refreshAll()),
+    ];
+    const timer = isOnline ? setInterval(() => { loadAssignments(); loadStatus(); }, 15000) : null;
+    return () => {
+      offs.forEach((off) => off());
+      if (timer) clearInterval(timer);
     };
-    const todayKey = istKey(new Date());
-    const DONE_ASG = new Set(['completed', 'delivered', 'cancelled', 'rejected']);
-    const COMPLETED_ASG = new Set(['completed', 'delivered']);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOnline]);
 
+  const active = useMemo(() => assignments.find(isActive) || null, [assignments]);
+  const kitchen = active?.kitchen || null;
+  const coverage = useMemo(() => kitchenCoverage(kitchen), [kitchen]);
+  const onTheRoad = ON_THE_ROAD.includes(String(active?.status || '').toLowerCase());
+  const nextStop = onTheRoad ? (active?.orders || []).find((o) => !ORDER_STATE.delivered(o) && !ORDER_STATE.cancelled(o)) : null;
+  const destination = nextStop
+    ? { coordinates: toPoint(nextStop.customer?.coordinates), label: nextStop.customer?.name || 'Customer', kind: 'customer' }
+    : kitchen
+      ? { coordinates: toPoint(kitchen.coordinates), label: kitchen.name, kind: 'kitchen' }
+      : null;
+  const route = useRoadRoute(coords, destination?.coordinates, { enabled: Boolean(destination?.coordinates) });
+
+  const metrics = useMemo(() => {
+    if (liveStatus?.todayMetrics) return liveStatus.todayMetrics;
+    const today = istDay(new Date());
     let activeOrders = 0;
     let delivered = 0;
     let orders = 0;
-
-    for (const asg of allAssignments) {
-      const aStatus = String(asg.status || '').toLowerCase();
-      const isCancelled = aStatus === 'cancelled' || aStatus === 'rejected';
-      const isDone = DONE_ASG.has(aStatus);
-      const isCompleted = COMPLETED_ASG.has(aStatus);
-
-      for (const ord of asg.orders || []) {
-        const oStatus = String(ord.status || '').toLowerCase();
-        if (isCancelled || oStatus === 'cancelled') continue;
-        const isOrdDelivered = oStatus === 'delivered' || isCompleted;
-
-        if (!isDone && !isOrdDelivered) activeOrders += 1;
-        if (isOrdDelivered && istKey(ord.deliveredAt || asg.completedAt || ord.updatedAt || asg.updatedAt) === todayKey) {
-          delivered += 1;
-        }
-        const createdKey = istKey(ord.createdAt || asg.assignedAt || asg.createdAt);
-        const deliveredKey = istKey(ord.deliveredAt || asg.completedAt);
-        if (createdKey === todayKey || deliveredKey === todayKey || (!isDone && !isOrdDelivered)) {
-          orders += 1;
-        }
+    for (const a of assignments) {
+      const aStatus = String(a.status || '').toLowerCase();
+      if (aStatus === 'cancelled' || aStatus === 'rejected') continue;
+      const done = DONE.includes(aStatus);
+      for (const o of a.orders || []) {
+        if (ORDER_STATE.cancelled(o)) continue;
+        const isDelivered = ORDER_STATE.delivered(o) || aStatus === 'completed' || aStatus === 'delivered';
+        if (!done && !isDelivered) activeOrders += 1;
+        if (isDelivered && istDay(o.deliveredAt || a.completedAt || o.updatedAt || a.updatedAt) === today) delivered += 1;
+        if (istDay(o.createdAt || a.assignedAt || a.createdAt) === today || istDay(o.deliveredAt || a.completedAt) === today || (!done && !isDelivered)) orders += 1;
       }
     }
+    return { activeOrders, delivered, orders };
+  }, [assignments, liveStatus]);
 
-    return {
-      activeOrders: liveStatus?.todayMetrics ? liveStatus.todayMetrics.activeOrders : activeOrders,
-      delivered: liveStatus?.todayMetrics ? liveStatus.todayMetrics.delivered : delivered,
-      orders: liveStatus?.todayMetrics ? liveStatus.todayMetrics.orders : orders,
-    };
-  }, [allAssignments, liveStatus, currentRider.todayMetrics]);
-
-  const dynamicKitchenDistance =
-    kitchenToUse?.coordinates && coords
-      ? getDistanceTo(kitchenToUse.coordinates.latitude, kitchenToUse.coordinates.longitude)
-      : activeAssignment?.distanceKm ?? null;
-
-  const dynamicKitchenEta =
-    kitchenToUse?.coordinates && coords
-      ? getEtaTo(kitchenToUse.coordinates.latitude, kitchenToUse.coordinates.longitude)
-      : activeAssignment?.etaMinutes ?? null;
-
-  const kitchenMapUrl = kitchenToUse?.coordinates
-    ? coords
-      ? `https://www.google.com/maps/dir/?api=1&origin=${coords.latitude},${coords.longitude}&destination=${kitchenToUse.coordinates.latitude},${kitchenToUse.coordinates.longitude}&travelmode=two-wheeler`
-      : `https://www.google.com/maps/search/?api=1&query=${kitchenToUse.coordinates.latitude},${kitchenToUse.coordinates.longitude}`
-    : kitchenToUse
-      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-          `${kitchenToUse.name || 'Macra Ameerpet'}, ${kitchenToUse.address || kitchenToUse.location || 'Near AAA Mall Ameerpet'}`
-        )}`
-      : '#';
-
-  const greetingServiceZone = useMemo(() => {
-    return `${suburb || 'Ameerpet'}, ${city || 'Hyderabad'}`;
-  }, [suburb, city]);
-
-  const toggleAvailability = async (val) => {
+  const toggleAvailability = async () => {
     if (savingAvailability) return;
-    const previous = isOnline;
-    setIsOnline(val);
+    const next = !isOnline;
     setSavingAvailability(true);
+    setAvailabilityError('');
     try {
-      const updated = await ApiClient.raiders.updateAvailability(val);
-      if (updated && typeof updated.isOnline === 'boolean') setIsOnline(updated.isOnline);
-      setStatusToast(val ? 'You’re online · Ready for assignments' : 'You’re offline · Shift paused');
+      // The switch only changes once the server has accepted the new status.
+      const updated = await ApiClient.raiders.updateAvailability(next);
+      setIsOnline(typeof updated?.isOnline === 'boolean' ? updated.isOnline : next);
+      showToast(next ? 'You’re online. New deliveries will come to you.' : 'You’re offline. You won’t get new deliveries.');
     } catch (err) {
-      setIsOnline(previous);
-      setStatusToast(err?.message || 'Could not update your status. Check your connection and try again.');
+      setAvailabilityError(
+        err?.status ? err.message || 'Your status could not be changed.' : 'Could not reach Macra. Check your connection and try again.'
+      );
     } finally {
       setSavingAvailability(false);
-      setTimeout(() => setStatusToast(''), 2500);
     }
   };
 
-  const handleOpenKitchenLocation = () => {
-    if (!kitchenToUse) return;
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.open(kitchenMapUrl, '_blank');
-    } else {
-      Linking.openURL(kitchenMapUrl).catch(() => {
-        alert(`Opening Google Maps navigation to ${kitchenToUse.name}: ${kitchenToUse.location}`);
-      });
-    }
-  };
-
-  const handleLocationPermissionGranted = () => {
-    setShowLocationModal(false);
-    setStatusToast('Real-time GPS lock verified · Live dispatch active');
-    setTimeout(() => setStatusToast(''), 3000);
-  };
-
-  if (loading) {
-    return (
-      <ResponsiveContainer>
-        <LoadingIndicator variant="dashboard" fullScreen />
-      </ResponsiveContainer>
-    );
-  }
+  const place = readablePlace(displayAddress);
+  const name = firstName(currentRider.name);
+  const status = assignmentStatus(active);
+  const activeOrders = (active?.orders || []).filter((o) => !ORDER_STATE.cancelled(o));
 
   return (
     <ResponsiveContainer
-      scrollable={true}
+      scrollable
       header={
-        <Header
-          stage="04 / 12 · RIDER JOURNEY"
-          title="Active Duty"
-          onRefresh={() => {
-            loadAssignment();
-            loadStatus();
-            loadUnreadNotifications();
-          }}
+        <BrandHeader
+          onRefresh={refreshAll}
           rightAction={
-            <View style={styles.headerRightActions}>
-              <Pressable
-                onPress={() => router.push('/chat')}
-                hitSlop={10}
-                style={styles.headerCircleBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Open customer & dispatch chat">
-                <Icon name="chat" size={20} color={Palette.ink} />
-                {activeAssignment ? <View style={styles.chatActiveDot} /> : null}
-              </Pressable>
-
-              <Pressable
-                onPress={() => router.push('/notifications')}
-                hitSlop={10}
-                style={styles.headerCircleBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Notifications">
-                <Icon name="bell" size={20} color={Palette.ink} />
-                {unreadNotifications > 0 ? (
-                  <View style={styles.bellBadge}>
-                    <Text style={styles.bellBadgeText}>{unreadNotifications}</Text>
-                  </View>
-                ) : null}
-              </Pressable>
-            </View>
+            <>
+              <HeaderIconButton icon="chat" label="Messages" onPress={() => router.push('/chat')} />
+              <HeaderIconButton icon="bell" label="Notifications" badgeCount={unread} onPress={() => router.push('/notifications')} />
+            </>
           }
         />
       }>
-      {/* Location Permission Verification Modal */}
       <LocationPermissionModal
         visible={showLocationModal}
-        onPermissionGranted={handleLocationPermissionGranted}
+        onPermissionGranted={() => setShowLocationModal(false)}
         onDismiss={() => setShowLocationModal(false)}
       />
 
       <View style={styles.content}>
-        {/* Status Toast Notification */}
-        {statusToast ? (
-          <View style={styles.toast}>
-            <Text style={styles.toastText}>{statusToast}</Text>
+        <Text style={[Typography.h2, styles.pageTitle]} accessibilityRole="header">
+          Active duty
+        </Text>
+        <Text style={[Typography.secondary, styles.pageSub]}>Your deliveries and assignments</Text>
+
+        {toast ? (
+          <View style={styles.toast} accessibilityLiveRegion="polite">
+            <Text style={styles.toastText}>{toast}</Text>
           </View>
         ) : null}
 
-        {/* Real-time GPS & Network Telemetry Pill */}
-        <Pressable
-          onPress={() => setShowLocationModal(true)}
-          style={styles.telemetryBar}
-          accessibilityRole="button"
-          accessibilityLabel="GPS status indicator. Tap to review location permissions">
-          <View style={styles.telemetryItem}>
-            <View
-              style={[
-                styles.telemetryDot,
-                !isLive && styles.telemetryDotSearching,
-              ]}
-            />
-            <Text style={styles.telemetryText}>
-              {isLive && coords
-                ? `GPS Live: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)} (±${accuracy || 5}m)`
-                : 'GPS: Acquiring satellite fix · Tap to verify'}
-            </Text>
-          </View>
-          <View style={styles.telemetryDivider} />
-          <View style={styles.telemetryItem}>
-            <Text style={styles.telemetryText}>
-              {network?.details || 'Active Internet'}
-            </Text>
-          </View>
-        </Pressable>
-
-        {/* Courier Greeting & Availability Card */}
-        <Card variant="flat" padding="lg" style={styles.greetingCard}>
-          <View style={styles.greetingTopRow}>
-            <Text style={[styles.welcomeText, Typography.h2]}>
-              Good afternoon, {currentRider.name.split(' ')[0]}
-            </Text>
-            <Text style={[styles.shiftContextText, Typography.caption]}>
-              {greetingServiceZone} · {currentRider.shiftDate}
-            </Text>
-          </View>
-
-          <View style={styles.divider} />
-
-          {/* Availability Toggle */}
-          <View style={styles.availabilityRow}>
-            <View style={styles.availabilityTextCol}>
-              <View style={styles.statusPillRow}>
-                <View
-                  style={[
-                    styles.statusPillDot,
-                    { backgroundColor: isOnline ? Palette.primary : Palette.muted },
-                  ]}
-                />
-                <Text style={styles.statusPillLabel}>
-                  {isOnline ? 'You’re online' : 'You’re offline'}
-                </Text>
-              </View>
-              <Text style={styles.availabilityHelper}>
-                {isOnline
-                  ? 'Ready for assignments in your zone'
-                  : 'Switch to online to receive orders'}
+        {/* Greeting */}
+        <Card padding="md" style={styles.block}>
+          <View style={styles.greetRow}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{currentRider.initials}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={Typography.cardTitle}>
+                {greeting()}
+                {name ? `, ${name}` : ''}
+              </Text>
+              <Text style={[Typography.secondary, { marginTop: 2 }]} numberOfLines={1}>
+                {[place, todayLabel()].filter(Boolean).join(' · ')}
               </Text>
             </View>
-
-            <Pressable
-              onPress={() => toggleAvailability(!isOnline)}
-              hitSlop={8}
-              style={[
-                styles.customSwitchTrack,
-                { backgroundColor: isOnline ? Palette.primary : '#E5E7EB' },
-              ]}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: isOnline }}
-              accessibilityLabel="Rider availability switch">
-              <View
-                style={[
-                  styles.customSwitchThumb,
-                  isOnline ? styles.customSwitchThumbOn : styles.customSwitchThumbOff,
-                ]}
-              />
-            </Pressable>
           </View>
         </Card>
 
-        {/* Interactive Shift Metrics Grid */}
-        <View style={styles.metricsGrid}>
-          <Pressable
-            onPress={() => router.push({ pathname: '/orders', params: { tab: 'assigned' } })}
-            style={({ pressed }) => [styles.metricTile, pressed && styles.metricTilePressed]}>
-            <Text style={[styles.metricNumber, { color: Palette.primary }]}>
-              {liveMetrics.activeOrders}
+        {/* Availability */}
+        <Card padding="md" style={styles.block}>
+          <View style={styles.availRow}>
+            <View style={[styles.dot, { backgroundColor: isOnline ? Palette.success : Palette.faint }]} />
+            <View style={{ flex: 1 }}>
+              <Text style={Typography.label}>{isOnline ? 'You’re online' : 'You’re offline'}</Text>
+              <Text style={Typography.caption}>
+                {savingAvailability
+                  ? isOnline ? 'Going offline...' : 'Going online...'
+                  : isOnline ? 'Ready for assignments in your zone' : 'Go online to receive deliveries'}
+              </Text>
+            </View>
+            {savingAvailability ? <ActivityIndicator size="small" color={Palette.action} style={{ marginRight: 8 }} /> : null}
+            <Pressable
+              onPress={toggleAvailability}
+              disabled={savingAvailability}
+              accessibilityRole="switch"
+              accessibilityLabel="Available for deliveries"
+              accessibilityState={{ checked: isOnline, disabled: savingAvailability }}
+              hitSlop={8}
+              style={[styles.track, isOnline && styles.trackOn, savingAvailability && { opacity: 0.6 }]}>
+              <View style={[styles.thumb, isOnline && styles.thumbOn]} />
+            </Pressable>
+          </View>
+          {availabilityError ? (
+            <Text style={styles.inlineError} accessibilityLiveRegion="polite">
+              {availabilityError}
             </Text>
-            <Text style={styles.metricLabel}>Active orders</Text>
-          </Pressable>
+          ) : null}
+        </Card>
 
-          <Pressable
-            onPress={() => router.push({ pathname: '/orders', params: { tab: 'completed' } })}
-            style={({ pressed }) => [styles.metricTile, pressed && styles.metricTilePressed]}>
-            <Text style={styles.metricNumber}>
-              {liveMetrics.delivered}
-            </Text>
-            <Text style={styles.metricLabel}>Delivered</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => router.push({ pathname: '/orders', params: { tab: 'assigned' } })}
-            style={({ pressed }) => [styles.metricTile, pressed && styles.metricTilePressed]}>
-            <Text style={styles.metricNumber}>{liveMetrics.orders}</Text>
-            <Text style={styles.metricLabel}>Today’s orders</Text>
-          </Pressable>
+        {/* Statistics */}
+        <View style={styles.stats}>
+          {[
+            { icon: 'package', value: metrics.activeOrders, label: 'Active orders', tab: 'assigned' },
+            { icon: 'check-circle', value: metrics.delivered, label: 'Delivered', tab: 'completed' },
+            { icon: 'clock', value: metrics.orders, label: 'Today’s orders', tab: 'assigned' },
+          ].map((s) => (
+            <Pressable
+              key={s.label}
+              onPress={() => router.push({ pathname: '/orders', params: { tab: s.tab } })}
+              accessibilityRole="button"
+              accessibilityLabel={`${s.label}: ${loading ? 'loading' : s.value ?? 0}`}
+              style={({ pressed }) => [styles.stat, pressed && { backgroundColor: Palette.surface }]}>
+              <Icon name={s.icon} size={18} color={Palette.actionPressed} />
+              {loading && !liveStatus ? (
+                <Skeleton width={28} height={26} style={{ marginTop: 6 }} />
+              ) : (
+                <Text style={[Typography.stat, { marginTop: 4 }]}>{s.value ?? 0}</Text>
+              )}
+              <Text style={[Typography.caption, { textAlign: 'center' }]} numberOfLines={1}>
+                {s.label}
+              </Text>
+            </Pressable>
+          ))}
         </View>
 
-        {/* Real-Time Mini Map Section Powered by Google Maps */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionTitle, Typography.h3]}>Live route radar</Text>
-          <Text style={styles.sectionSubtitle}>
-            {isLive ? `GPS Locked · ±${accuracy || 5}m` : 'Acquiring GPS fix...'}
+        {/* Delivery area */}
+        <View style={styles.sectionRow}>
+          <Text style={Typography.h3} accessibilityRole="header">
+            Delivery area
           </Text>
+          {coverage ? <Text style={Typography.secondary}>{formatRadius(coverage.radiusMeters)} radius</Text> : null}
         </View>
-
-        <MiniMapView
-          destination={activeAssignment?.kitchen?.name || 'Macra Ameerpet'}
-          destinationAddress={kitchenToUse?.address || kitchenToUse?.location || 'Near AAA Mall Ameerpet'}
-          currentLocationName={displayAddress || (suburb && city && suburb.toLowerCase() !== city.toLowerCase() ? `${suburb}, ${city}` : suburb || address || 'Current Location')}
-          district={suburb ? suburb.toUpperCase() : 'AMEERPET'}
-          targetCoords={kitchenToUse?.coordinates || { latitude: 17.437143, longitude: 78.446064 }}
-          highlightZone={
-            activeAssignment?.orders?.[0] && kitchenToUse
-              ? getOrderZone(activeAssignment.orders[0], kitchenToUse)?.zoneNumber
-              : null
-          }
-          style={styles.miniMapCard}
+        <DeliveryMap
+          title="Delivery area"
+          rider={coords}
+          kitchen={kitchen ? { coordinates: kitchen.coordinates, name: kitchen.name } : null}
+          customer={destination?.kind === 'customer' ? destination : null}
+          coverage={coverage}
+          route={route}
+          height={200}
+          statusLabel={location.status.label}
+          statusTone={location.status.tone}
+          fitTo={kitchen && !onTheRoad ? 'coverage' : 'route'}
         />
+        <Card padding="md" style={[styles.block, styles.attached]}>
+          <View style={styles.placeRow}>
+            <View style={[styles.placeDot, { backgroundColor: Palette.routeBlue }]} />
+            <View style={{ flex: 1 }}>
+              <Text style={Typography.caption}>Current location</Text>
+              <Text style={Typography.label} numberOfLines={1}>
+                {place || location.status.label}
+              </Text>
+            </View>
+          </View>
+          {destination ? (
+            <>
+              <View style={styles.placeRow}>
+                <View style={[styles.placeDot, { backgroundColor: destination.kind === 'kitchen' ? Palette.action : Palette.ink }]} />
+                <View style={{ flex: 1 }}>
+                  <Text style={Typography.caption}>{destination.kind === 'kitchen' ? 'Assigned kitchen' : 'Next delivery'}</Text>
+                  <Text style={Typography.label} numberOfLines={1}>
+                    {destination.kind === 'kitchen'
+                      ? [kitchen?.name, kitchen?.address].filter(Boolean).join(' · ')
+                      : [nextStop?.customer?.name, nextStop?.orderNumber].filter(Boolean).join(' · ')}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.routeRow}>
+                <View style={{ flex: 1 }}>
+                  <RouteSummary route={route} origin={coords} destination={destination.coordinates} compact />
+                </View>
+                {destination.coordinates ? (
+                  <Button
+                    title="Navigate"
+                    size="sm"
+                    onPress={() => openDirections(destination.coordinates, coords)}
+                    rightIcon={<Icon name="arrow-right" size={16} color={Palette.white} />}
+                    accessibilityLabel={`Navigate to ${destination.label} in Google Maps`}
+                  />
+                ) : null}
+              </View>
+            </>
+          ) : (
+            <Text style={[Typography.secondary, { marginTop: 8 }]}>
+              {isOnline ? 'No active assignment. The kitchen and route appear here when one arrives.' : 'You are offline.'}
+            </Text>
+          )}
+        </Card>
 
-        {/* Active Kitchen Section */}
-        <View style={[styles.sectionHeaderRow, { marginTop: Spacing.lg }]}>
-          <Text style={[styles.sectionTitle, Typography.h3]}>Active kitchen</Text>
-          <Text style={styles.sectionSubtitle}>
-            {activeAssignment
-              ? `${kitchenToUse?.location || suburb || 'Local Zone'} · ${activeAssignment.orders?.length || 0} ${
-                  activeAssignment.orders?.length === 1 ? 'order' : 'orders'
-                }`
-              : 'Waiting for assignment'}
+        {/* Active kitchen */}
+        <View style={styles.sectionRow}>
+          <Text style={Typography.h3} accessibilityRole="header">
+            Active kitchen
           </Text>
+          {active ? <Text style={Typography.secondary}>{ordersCountLabel(activeOrders.length)}</Text> : null}
         </View>
 
-        {activeAssignment && kitchenToUse && (
-          <Card variant="highlighted" padding="lg" style={styles.kitchenCard}>
-            <View style={styles.cardTopRow}>
-              <Text style={styles.assignmentId}>{activeAssignment.assignmentNumber}</Text>
-              <Badge
-                label={activeAssignment.status === 'assigned' ? 'ASSIGNED' : 'ACCEPTED'}
-                variant={activeAssignment.status === 'assigned' ? 'assigned' : 'accepted'}
-                size="sm"
-              />
+        {loading && !active ? (
+          <Card padding="md" style={styles.block}>
+            <Skeleton width="60%" height={20} />
+            <Skeleton width="80%" height={14} style={{ marginTop: 10 }} />
+            <Skeleton width="100%" height={48} style={{ marginTop: 16 }} />
+          </Card>
+        ) : !active ? (
+          <Card padding="lg" style={[styles.block, styles.empty]}>
+            <Icon name={isOnline ? 'package' : 'power'} size={24} color={Palette.faint} />
+            <Text style={[Typography.label, { marginTop: 8 }]}>{isOnline ? 'No active kitchen' : 'You’re offline'}</Text>
+            <Text style={[Typography.secondary, { textAlign: 'center', marginTop: 4 }]}>
+              {isOnline ? 'New deliveries appear here automatically.' : 'Go online to start receiving deliveries.'}
+            </Text>
+          </Card>
+        ) : (
+          <Card padding="md" style={styles.block}>
+            <View style={styles.kitchenTop}>
+              <View style={styles.kitchenIcon}>
+                <Icon name="store" size={20} color={Palette.actionPressed} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={Typography.cardTitle} numberOfLines={1}>
+                  {kitchen?.name || 'Kitchen'}
+                </Text>
+                {kitchen?.address ? (
+                  <Text style={Typography.secondary} numberOfLines={2}>
+                    {kitchen.address}
+                  </Text>
+                ) : null}
+              </View>
+              <Badge label={status.label} variant={status.variant} size="sm" />
             </View>
 
-            <Text style={[styles.kitchenName, Typography.h2]}>
-              {kitchenToUse.name}
-            </Text>
-            <Pressable
-              href={kitchenMapUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              accessibilityRole="link"
-              role="link"
-              onPress={handleOpenKitchenLocation}
-              hitSlop={8}
-              style={({ pressed }) => [
-                styles.kitchenLocationPressable,
-                pressed && styles.kitchenLocationPressed,
-              ]}
-              accessibilityLabel={`Open location of ${kitchenToUse.name} on Google Maps`}>
-              <Icon name="map-pin" size={14} color={Palette.primary} />
-              <Text style={styles.kitchenLocation}>
-                {kitchenToUse.location || kitchenToUse.address || ''}
-              </Text>
-              <Text style={styles.arrowIcon}>↗</Text>
-            </Pressable>
-
-            <View style={styles.metaBadgeRow}>
-              <Text style={styles.metaBadge}>
-                {activeAssignment.orders?.length || 1} {(activeAssignment.orders?.length || 1) === 1 ? 'order' : 'orders'}
-              </Text>
-              {dynamicKitchenDistance !== null || dynamicKitchenEta !== null ? (
-                <Text style={styles.metaBadge}>
-                  {[
-                    dynamicKitchenDistance !== null ? `${dynamicKitchenDistance} km` : null,
-                    dynamicKitchenEta !== null ? `${dynamicKitchenEta} min` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </Text>
-              ) : null}
-              {activeAssignment.pickupDeadline ? (
-                <Text style={styles.metaBadge}>Pickup by {activeAssignment.pickupDeadline}</Text>
-              ) : null}
+            <View style={styles.chips}>
+              <Text style={styles.chip}>{ordersCountLabel(activeOrders.length)}</Text>
+              <Text style={styles.chip}>{kitchenProgress(active)}</Text>
+              {active.pickupDeadline ? <Text style={styles.chip}>Pickup by {active.pickupDeadline}</Text> : null}
             </View>
 
             <View style={styles.divider} />
-
-            {/* Grouped Orders List */}
-            <View style={styles.ordersListContainer}>
-              <Text style={styles.groupedHeading}>ORDERS IN THIS KITCHEN:</Text>
-              {activeAssignment.orders.map((ord) => {
-                const zone = getOrderZone(ord, kitchenToUse);
-                return (
-                  <View key={ord.id} style={styles.orderItemRow}>
-                    <Text style={styles.orderBullet}>•</Text>
-                    <Text style={styles.orderNumBold}>{ord.orderNumber}</Text>
-                    <View
-                      style={[
-                        styles.orderZoneBadgeCompact,
-                        { backgroundColor: zone.bgColor, borderColor: zone.borderColor },
-                      ]}>
-                      <Text style={[styles.orderZoneBadgeTextCompact, { color: zone.color }]}>
-                        ◎ {zone.shortLabel}
-                      </Text>
-                    </View>
-                    <Text style={styles.orderCustomer}>· {ord.customer.name}</Text>
-                    <Text style={styles.orderPrice}>· {ord.payment?.method === 'cod' ? `COD ₹${ord.payment.amountToCollect}` : ord.payment?.amount != null ? `₹${ord.payment.amount}` : ''}</Text>
+            {activeOrders.map((o) => {
+              const zone = getOrderZone(o, kitchen);
+              return (
+                <View key={o.id} style={styles.orderRow}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={Typography.label} numberOfLines={1}>
+                      {o.orderNumber}
+                      <Text style={Typography.labelMuted}> · {o.customer?.name || 'Customer'}</Text>
+                    </Text>
+                    <Text style={Typography.caption}>
+                      {[itemCount(o), zone?.label].filter(Boolean).join(' · ')}
+                    </Text>
                   </View>
-                );
-              })}
-            </View>
+                  <Text style={[styles.pay, isCod(o) && styles.payCod]}>
+                    {isCod(o) ? `COD ${rupees(o.payment?.amountToCollect) || ''}` : 'Paid'}
+                  </Text>
+                </View>
+              );
+            })}
 
-            {/* "Show orders" button with white text */}
-            <View style={styles.cardActionRow}>
+            <Button
+              title="Show orders"
+              size="lg"
+              fullWidth
+              style={{ marginTop: Spacing.md }}
+              onPress={() => router.push({ pathname: '/order-details', params: { assignmentId: active.id } })}
+            />
+            {kitchen?.phone ? (
               <Button
-                title="Show orders"
-                size="lg"
+                title="Call kitchen"
+                variant="outline"
                 fullWidth
-                onPress={() =>
-                  router.push({
-                    pathname: '/order-details',
-                    params: { assignmentId: activeAssignment.id },
-                  })
-                }
+                style={{ marginTop: Spacing.xs }}
+                leftIcon={<Icon name="phone" size={16} color={Palette.ink} />}
+                onPress={() => callNumber(kitchen.phone)}
               />
-            </View>
-
-            <Text style={styles.cardGuidance}>
-              Collect ready orders from the kitchen counter before heading out.
+            ) : null}
+            <Text style={[Typography.caption, styles.hint]}>
+              {onTheRoad ? 'Deliver the picked-up orders in stop order.' : 'Collect ready orders from the kitchen counter before heading out.'}
             </Text>
           </Card>
         )}
@@ -560,345 +488,48 @@ export default function DashboardScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: {
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.massive,
-  },
-  headerRightActions: {
-    flexDirection: 'row',
+  content: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xxl },
+  pageTitle: { marginTop: Spacing.xs },
+  pageSub: { marginBottom: Spacing.md },
+  block: { marginBottom: Spacing.sm },
+  attached: { marginTop: Spacing.xs },
+  toast: { backgroundColor: Palette.ink, borderRadius: Radius.md, paddingVertical: 10, paddingHorizontal: 14, marginBottom: Spacing.sm },
+  toastText: { color: Palette.white, fontSize: 14, fontWeight: '500' },
+  greetRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: Palette.blush, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 15, fontWeight: '600', color: Palette.actionPressed },
+  availRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  track: { width: 50, height: 30, borderRadius: 15, backgroundColor: '#D4D4D8', padding: 3, justifyContent: 'center' },
+  trackOn: { backgroundColor: Palette.action },
+  thumb: { width: 24, height: 24, borderRadius: 12, backgroundColor: Palette.white },
+  thumbOn: { alignSelf: 'flex-end' },
+  inlineError: { marginTop: 8, fontSize: 13, color: Palette.redError },
+  stats: { flexDirection: 'row', gap: Spacing.xs, marginBottom: Spacing.sm },
+  stat: {
+    flex: 1,
+    minHeight: 96,
     alignItems: 'center',
-    gap: 12,
-  },
-  headerCircleBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    justifyContent: 'center',
     backgroundColor: Palette.white,
     borderWidth: 1,
     borderColor: Palette.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  chatActiveDot: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Palette.primary,
-    borderWidth: 1.5,
-    borderColor: Palette.white,
-  },
-  bellBadge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: Palette.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
-  },
-  bellBadgeText: {
-    color: Palette.white,
-    fontSize: 9,
-    fontWeight: '800',
-  },
-  toast: {
-    backgroundColor: Palette.ink,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: Radius.md,
-    marginBottom: Spacing.md,
-  },
-  toastText: {
-    color: Palette.white,
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  telemetryBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: Radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    marginBottom: Spacing.sm,
-  },
-  telemetryItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  telemetryDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#10B981',
-  },
-  telemetryDotSearching: {
-    backgroundColor: '#F59E0B',
-  },
-  telemetryDivider: {
-    width: 1,
-    height: 10,
-    backgroundColor: '#CBD5E1',
-    marginHorizontal: 4,
-  },
-  telemetryText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#475569',
-    fontVariant: ['tabular-nums'],
-  },
-  greetingCard: {
-    marginBottom: Spacing.lg,
-  },
-  greetingTopRow: {
-    marginBottom: Spacing.xs,
-  },
-  welcomeText: {
-    color: Palette.ink,
-  },
-  shiftContextText: {
-    color: Palette.muted,
-    marginTop: 2,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Palette.line,
-    marginVertical: Spacing.md,
-  },
-  availabilityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  customSwitchTrack: {
-    width: 48,
-    height: 28,
-    borderRadius: 14,
-    padding: 2,
-    justifyContent: 'center',
-  },
-  customSwitchThumb: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: Palette.white,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1.5 },
-    shadowOpacity: 0.18,
-    shadowRadius: 2,
-    elevation: 3,
-  },
-  customSwitchThumbOn: {
-    alignSelf: 'flex-end',
-  },
-  customSwitchThumbOff: {
-    alignSelf: 'flex-start',
-  },
-  availabilityTextCol: {
-    flex: 1,
-  },
-  statusPillRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 2,
-  },
-  statusPillDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  statusPillLabel: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Palette.ink,
-  },
-  availabilityHelper: {
-    ...Typography.caption,
-    color: Palette.muted,
-  },
-  metricsGrid: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-    marginBottom: Spacing.lg,
-  },
-  metricTile: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: Spacing.md,
-    backgroundColor: Palette.white,
     borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Palette.line,
-  },
-  metricTilePressed: {
-    opacity: 0.82,
-    transform: [{ scale: 0.98 }],
-  },
-  metricNumber: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: Palette.ink,
-    marginBottom: 2,
-  },
-  metricLabel: {
-    ...Typography.caption,
-    color: Palette.muted,
-    textAlign: 'center',
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    marginBottom: Spacing.sm,
-  },
-  sectionTitle: {
-    color: Palette.ink,
-  },
-  sectionSubtitle: {
-    ...Typography.caption,
-    color: Palette.muted,
-  },
-  miniMapCard: {
-    marginBottom: Spacing.sm,
-  },
-  kitchenCard: {
-    marginBottom: Spacing.xl,
-  },
-  cardTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  assignmentId: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: Palette.primary,
-    letterSpacing: 0.6,
-  },
-  kitchenName: {
-    color: Palette.ink,
-  },
-  kitchenLocationPressable: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 6,
-    marginBottom: 4,
-    alignSelf: 'flex-start',
-    backgroundColor: '#FCE7F3', // Soft pink background matching Option 3 (Soft Background Link)
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 43, 133, 0.15)',
-  },
-  kitchenLocationPressed: {
-    opacity: 0.85,
-    backgroundColor: '#FBCFE8',
-  },
-  kitchenLocation: {
-    color: '#0F172A',
-    fontWeight: '600',
-    fontSize: 13,
-    letterSpacing: -0.1,
-  },
-  arrowIcon: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Palette.primary,
-    marginLeft: 2,
-    lineHeight: 15,
-  },
-  metaBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 10,
-    flexWrap: 'wrap',
-  },
-  metaBadge: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#334155',
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  ordersListContainer: {
-    backgroundColor: '#FAFCFA',
-    borderRadius: Radius.sm,
-    padding: Spacing.sm,
-    marginBottom: Spacing.md,
-  },
-  groupedHeading: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: Palette.muted,
-    letterSpacing: 0.8,
-    marginBottom: 6,
-  },
-  orderItemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 2,
-  },
-  orderBullet: {
-    color: Palette.primary,
-    fontWeight: '800',
-  },
-  orderNumBold: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Palette.ink,
-  },
-  orderZoneBadgeCompact: {
+    paddingVertical: 12,
     paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: Radius.xs,
-    borderWidth: 1,
-    marginLeft: 3,
-    marginRight: 2,
   },
-  orderZoneBadgeTextCompact: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-  },
-  orderCustomer: {
-    fontSize: 13,
-    color: Palette.ink,
-  },
-  orderPrice: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Palette.primary,
-  },
-  cardActionRow: {
-    marginBottom: 8,
-  },
-  cardGuidance: {
-    ...Typography.caption,
-    color: Palette.muted,
-    textAlign: 'center',
-  },
+  sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: Spacing.lg, marginBottom: Spacing.sm },
+  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  placeDot: { width: 10, height: 10, borderRadius: 5 },
+  routeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  divider: { height: 1, backgroundColor: Palette.divider, marginVertical: Spacing.sm },
+  empty: { alignItems: 'center' },
+  kitchenTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  kitchenIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: Palette.blush, alignItems: 'center', justifyContent: 'center' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: Spacing.sm },
+  chip: { fontSize: 13, color: '#3F3F46', backgroundColor: Palette.surface, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, overflow: 'hidden' },
+  orderRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  pay: { fontSize: 13, fontWeight: '600', color: Palette.muted },
+  payCod: { color: Palette.actionPressed },
+  hint: { textAlign: 'center', marginTop: Spacing.sm },
 });

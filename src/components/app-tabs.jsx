@@ -51,8 +51,8 @@ export function TabButton({
   iconName,
   ...props
 }) {
-  const activeColor = Palette.primary; // Neon Pink #FF2B85
-  const inactiveColor = Palette.muted; // Neutral Grey #676E79
+  const activeColor = Palette.actionPressed; // #CC0058: passes contrast for small labels
+  const inactiveColor = Palette.muted;
   const currentColor = isFocused ? activeColor : inactiveColor;
 
   return (
@@ -60,7 +60,7 @@ export function TabButton({
       <View style={[styles.iconWrapper, isFocused && styles.iconWrapperActive]}>
         <Icon name={iconName} size={22} color={currentColor} />
       </View>
-      <Text style={[styles.tabLabel, { color: currentColor, fontWeight: isFocused ? '700' : '500' }]}>
+      <Text style={[styles.tabLabel, { color: currentColor, fontWeight: isFocused ? '600' : '500' }]}>
         {children}
       </Text>
     </Pressable>

@@ -142,9 +142,13 @@ export function AuthProvider({ children }) {
   };
 
   function logout() {
+    const tokenSnapshot = getAuthToken();
     try {
       disconnectRiderSocket();
       LocationService.stopTracking?.();
+      if (tokenSnapshot) {
+        ApiClient.raiders.updateAvailability(false).catch(() => null);
+      }
       ApiClient.auth.logout();
     } catch {
       // Ignore

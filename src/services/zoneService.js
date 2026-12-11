@@ -1,115 +1,51 @@
-/**
- * Macra Rider Zone Classification Service
- * Concentric zones radiating from Kitchen Hub location:
- * - Zone 1: 0 - 1.0 km (Express Delivery, Emerald Green #10B981)
- * - Zone 2: 1.0 - 2.0 km (Standard Delivery, Sky Blue #0284C7)
- * - Zone 3: 2.0 - 3.0+ km (Extended Delivery, Macra Pink #FF2B85)
- */
-
-export const ZONES = {
-  ZONE_1: {
-    zoneNumber: 1,
-    name: 'Zone 1',
-    code: 'Z-1',
-    shortLabel: 'ZONE 1',
-    badgeText: 'ZONE 1 · 1KM EXPRESS',
-    description: 'Within 1.0 km Express Radius',
-    radiusKm: 1.0,
-    radiusMeters: 1000,
-    color: '#10B981',
-    bgColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
-    lightBorder: '#D1FAE5',
-    tag: '1KM EXPRESS',
-  },
-  ZONE_2: {
-    zoneNumber: 2,
-    name: 'Zone 2',
-    code: 'Z-2',
-    shortLabel: 'ZONE 2',
-    badgeText: 'ZONE 2 · 2KM STANDARD',
-    description: 'Within 2.0 km Standard Radius',
-    radiusKm: 2.0,
-    radiusMeters: 2000,
-    color: '#0284C7',
-    bgColor: '#F0F9FF',
-    borderColor: '#BAE6FD',
-    lightBorder: '#E0F2FE',
-    tag: '2KM STANDARD',
-  },
-  ZONE_3: {
-    zoneNumber: 3,
-    name: 'Zone 3',
-    code: 'Z-3',
-    shortLabel: 'ZONE 3',
-    badgeText: 'ZONE 3 · 3KM EXTENDED',
-    description: 'Within 3.0 km Extended Radius',
-    radiusKm: 3.0,
-    radiusMeters: 3000,
-    color: '#FF2B85',
-    bgColor: '#FFE4F1',
-    borderColor: '#FFB8DA',
-    lightBorder: '#FFD1E6',
-    tag: '3KM EXTENDED',
-  },
-};
+import { straightLineMeters, toPoint } from './routeService';
 
 /**
- * Calculate distance in km between two lat/lng pairs using Haversine formula
+ * Delivery zones come from the kitchen's admin-set coverage (assignment.kitchen.coverage, sent by the backend):
+ * concentric 1 km rings up to the configured radius. Nothing here is hardcoded. With no configured coverage, or
+ * no customer location, there is no zone and the screens show none.
  */
-export function calculateDistanceKm(lat1, lon1, lat2, lon2) {
-  if (!lat1 || !lon1 || !lat2 || !lon2) return null;
-  const R = 6371; // Earth radius in km
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(R * c * 10) / 10;
+export function kitchenCoverage(kitchen) {
+  const c = kitchen?.coverage;
+  if (!c || !c.configured || !c.enabled || !Number.isFinite(Number(c.radiusMeters))) return null;
+  const center = toPoint(c.center) || toPoint(kitchen?.coordinates);
+  if (!center) return null;
+  const interval = Number(c.zoneIntervalMeters) > 0 ? Number(c.zoneIntervalMeters) : 1000;
+  const radiusMeters = Number(c.radiusMeters);
+  const zones =
+    Array.isArray(c.zones) && c.zones.length
+      ? c.zones
+      : Array.from({ length: Math.ceil(radiusMeters / interval) }, (_, i) => ({
+          zone: i + 1,
+          innerMeters: i * interval,
+          outerMeters: Math.min((i + 1) * interval, radiusMeters),
+        }));
+  return { center, radiusMeters, zoneIntervalMeters: interval, zones, version: c.version ?? null };
+}
+
+/** "2 km", "2.5 km", "750 m". */
+export function formatRadius(meters) {
+  const m = Number(meters);
+  if (!Number.isFinite(m)) return '';
+  if (m < 1000) return `${Math.round(m)} m`;
+  const km = m / 1000;
+  return `${Number.isInteger(km) ? km : km.toFixed(km * 10 === Math.round(km * 10) ? 1 : 2)} km`;
 }
 
 /**
- * Resolve delivery zone for an order based on customer delivery address
- * Distance measured from Kitchen Hub to customer delivery location:
- * - Zone 1: <= 1.0 km (1km Express Radius)
- * - Zone 2: 1.0 - 2.0 km (2km Standard Radius)
- * - Zone 3: > 2.0 km (3km Extended Radius)
+ * The order's zone: the ring its delivery address falls in, by straight-line distance from the kitchen. Returns
+ * null when the kitchen has no coverage or the customer has no map location. An address outside the current
+ * radius (radius reduced after the order was placed) is still delivered: it is reported as outside, not hidden.
  */
-export function getOrderZone(order, kitchen = null, customDistance = null) {
-  let dist = null;
-
-  // 1. Explicit delivery distance passed (e.g. live GPS road distance to delivery address)
-  if (typeof customDistance === 'number' && customDistance > 0) {
-    dist = customDistance;
+export function getOrderZone(order, kitchen) {
+  const coverage = kitchenCoverage(kitchen);
+  const customer = toPoint(order?.customer?.coordinates);
+  if (!coverage || !customer) return null;
+  const distanceMeters = straightLineMeters(coverage.center, customer);
+  if (distanceMeters == null) return null;
+  if (distanceMeters > coverage.radiusMeters) {
+    return { zoneNumber: null, outside: true, distanceMeters, label: 'Outside current area' };
   }
-  // 2. Order documented delivery distance to customer takes priority
-  else if (typeof order?.distanceKm === 'number' && order.distanceKm > 0) {
-    dist = order.distanceKm;
-  }
-  // 3. Calculate from delivery address coordinates to kitchen hub coordinates
-  else if (order?.customer?.coordinates && kitchen?.coordinates) {
-    dist = calculateDistanceKm(
-      kitchen.coordinates.latitude,
-      kitchen.coordinates.longitude,
-      order.customer.coordinates.latitude,
-      order.customer.coordinates.longitude
-    );
-  }
-
-  // 4. Default fallback: Stop 1 = 1.4 km (Zone 2), Stop 2 = 2.1 km (Zone 3)
-  const d = typeof dist === 'number' && dist > 0
-    ? dist
-    : (order?.stopSequence === 1 ? 1.4 : 2.1);
-
-  if (d <= 1.0) {
-    return { ...ZONES.ZONE_1, calculatedDistanceKm: d };
-  } else if (d <= 2.0) {
-    return { ...ZONES.ZONE_2, calculatedDistanceKm: d };
-  } else {
-    return { ...ZONES.ZONE_3, calculatedDistanceKm: d };
-  }
+  const zoneNumber = Math.max(1, Math.ceil(distanceMeters / coverage.zoneIntervalMeters));
+  return { zoneNumber, outside: false, distanceMeters, label: `Zone ${zoneNumber}` };
 }

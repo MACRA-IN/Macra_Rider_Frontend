@@ -21,7 +21,7 @@ import {
   ResponsiveContainer,
   RiderSkeleton,
 } from '@/components/ui';
-import { Palette } from '@/constants/colors';
+import { Palette, zoneColor } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
@@ -142,7 +142,6 @@ export default function OrdersScreen() {
       scrollable={true}
       header={
         <Header
-          stage="05 / 12 · RIDER JOURNEY"
           title="Orders"
           subtitle={
             pendingCount > 0
@@ -228,7 +227,7 @@ export default function OrdersScreen() {
             <Card variant="highlighted" padding="lg" style={styles.assignmentCard}>
               <View style={styles.cardHeaderRow}>
                 <Text style={styles.assignmentTag}>{activeAssignment.assignmentNumber}</Text>
-                <Badge label="ASSIGNED" variant="assigned" size="sm" />
+                <Badge label="Assigned" variant="assigned" size="sm" />
               </View>
 
               <Text style={[styles.kitchenName, Typography.h2]}>
@@ -280,20 +279,19 @@ export default function OrdersScreen() {
                             <Text style={styles.stopSeqText}>Stop {ord.stopSequence}</Text>
                           </View>
                         </View>
-                        <Badge label="ASSIGNED" variant="assigned" size="sm" />
+                        <Badge label="Assigned" variant="assigned" size="sm" />
                       </View>
 
-                      {zone && (
+                      {zone?.label ? (
                         <View
                           style={[
                             styles.orderZoneBadgeCompact,
-                            { backgroundColor: zone.bgColor, borderColor: zone.borderColor },
+                            { borderColor: zone.outside ? Palette.redError : zoneColor(zone.zoneNumber) },
                           ]}>
-                          <Text style={[styles.orderZoneBadgeTextCompact, { color: zone.color }]}>
-                            ◎ {zone.badgeText}
-                          </Text>
+                          <View style={[styles.zoneDot, { backgroundColor: zone.outside ? Palette.redError : zoneColor(zone.zoneNumber) }]} />
+                          <Text style={styles.orderZoneBadgeTextCompact}>{zone.label}</Text>
                         </View>
-                      )}
+                      ) : null}
 
                       <View style={styles.customerRow}>
                         <View style={styles.customerAvatar}>
@@ -325,7 +323,7 @@ export default function OrdersScreen() {
                   <View style={styles.cardHeaderRow}>
                     <Text style={styles.assignmentTag}>{item.assignmentNumber || item.assignmentCode || item.id}</Text>
                     <Badge
-                      label={String(item.status || activeTab).toUpperCase().replace(/_/g, ' ')}
+                      label={(s => s.charAt(0).toUpperCase() + s.slice(1))(String(item.status || activeTab).toLowerCase().replace(/_/g, ' '))}
                       variant={isAccepted ? 'accepted' : 'ongoing'}
                       size="sm"
                     />
@@ -525,16 +523,21 @@ const styles = StyleSheet.create({
   },
   orderZoneBadgeCompact: {
     alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: Radius.xs,
+    borderRadius: Radius.full,
     borderWidth: 1,
+    backgroundColor: Palette.white,
     marginBottom: 2,
   },
+  zoneDot: { width: 8, height: 8, borderRadius: 4 },
   orderZoneBadgeTextCompact: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    letterSpacing: 0.3,
+    fontSize: 12,
+    fontWeight: '600',
+    color: Palette.ink,
   },
   orderIdText: {
     fontSize: 11,

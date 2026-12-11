@@ -1,1145 +1,520 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Linking,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DeliverySuccessView } from '@/components/DeliverySuccessView';
 import {
   Badge,
   Button,
   Card,
+  Checkbox,
+  DeliveryCodeInput,
+  DeliveryMap,
   EmptyState,
   Header,
   Icon,
-  LoadingIndicator,
-  MapView,
   ResponsiveContainer,
+  RouteSummary,
+  Skeleton,
 } from '@/components/ui';
-import { DeliverySuccessView } from '@/components/DeliverySuccessView';
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
-import { Shadows } from '@/constants/shadows';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { useLocationStatus } from '@/hooks/useLocationStatus';
+import { callNumber, isCod, itemCount, openDirections, ORDER_STATE, paymentLine, rupees } from '@/services/display';
 import { NotificationService } from '@/services/notificationService';
 import { OrdersService } from '@/services/ordersService';
-import { getOrderZone } from '@/services/zoneService';
-import { useRoadRoute } from '@/services/routeService';
-import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
+import { toPoint, useRoadRoute } from '@/services/routeService';
+import { onRiderSocketReconnect, subscribeRiderSocket } from '@/services/socketClient';
+import { getOrderZone, kitchenCoverage } from '@/services/zoneService';
+
+// The backend issues 4-digit delivery codes (macra-server deliveryCodeFor).
+const CODE_LENGTH = 4;
+
+const firstActive = (orders) => (orders || []).find((o) => !ORDER_STATE.delivered(o) && !ORDER_STATE.cancelled(o));
 
 export default function TrackingScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
+  const assignmentId = params.assignmentId;
 
-  const targetAssignmentId = params.assignmentId;
-  const [assignment, setAssignment] = useState(() => OrdersService.getCachedAssignmentById(targetAssignmentId));
-  const [selectedOrderId, setSelectedOrderId] = useState(() => {
-    const cached = OrdersService.getCachedAssignmentById(targetAssignmentId);
-    if (cached?.orders?.length > 0) {
-      if (params.orderId) {
-        const found = cached.orders.find((o) => o.id === params.orderId || o.orderNumber === params.orderId);
-        if (found) return found.id;
-      }
-      const firstActive = cached.orders.find((o) => o.status !== 'delivered');
-      return firstActive ? firstActive.id : cached.orders[0].id;
-    }
-    return null;
+  const [assignment, setAssignment] = useState(() => OrdersService.getCachedAssignmentById(assignmentId));
+  const [selectedId, setSelectedId] = useState(() => {
+    const cached = OrdersService.getCachedAssignmentById(assignmentId);
+    const byParam = cached?.orders?.find((o) => o.id === params.orderId || o.orderNumber === params.orderId);
+    return byParam?.id || firstActive(cached?.orders)?.id || cached?.orders?.[0]?.id || null;
   });
-  const [loading, setLoading] = useState(() => !OrdersService.getCachedAssignmentById(targetAssignmentId));
-  const [showHandoverModal, setShowHandoverModal] = useState(false);
-  const [submittingHandover, setSubmittingHandover] = useState(false);
-  const [deliveryCode, setDeliveryCode] = useState('');
-  const [cashConfirmed, setCashConfirmed] = useState(false);
-  const [handoverError, setHandoverError] = useState('');
-  const [successCelebration, setSuccessCelebration] = useState(null);
+  const [loading, setLoading] = useState(() => !OrdersService.getCachedAssignmentById(assignmentId));
+  const [sheetOpen, setSheetOpen] = useState(false);
+  // Bumped on every opening so the sheet remounts clean: no remembered code, cash box unticked.
+  const [sheetKey, setSheetKey] = useState(0);
+  const [arriving, setArriving] = useState(false);
+  const [success, setSuccess] = useState(null);
 
-  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network, suburb, city, address, displayAddress } =
-    useRealtimeLocation();
+  const location = useLocationStatus();
+  const { coords } = location;
 
-  useEffect(() => {
-    loadAssignment();
-  }, [params.assignmentId, params.orderId]);
-
-  const loadAssignment = async () => {
-    if (!assignment) {
-      setLoading(true);
-    }
+  const load = async () => {
     try {
-      const data = await OrdersService.getAssignmentById(targetAssignmentId);
+      const data = await OrdersService.getAssignmentById(assignmentId);
       if (data) {
         setAssignment(data);
-        if (data.orders && data.orders.length > 0 && !selectedOrderId) {
-          if (params.orderId) {
-            const found = data.orders.find((o) => o.id === params.orderId || o.orderNumber === params.orderId);
-            if (found) {
-              setSelectedOrderId(found.id);
-              return;
-            }
-          }
-          const firstActive = data.orders.find((o) => o.status !== 'delivered');
-          setSelectedOrderId(firstActive ? firstActive.id : data.orders[0].id);
-        }
+        setSelectedId((current) => {
+          if (current && data.orders?.some((o) => o.id === current)) return current;
+          const byParam = data.orders?.find((o) => o.id === params.orderId || o.orderNumber === params.orderId);
+          return byParam?.id || firstActive(data.orders)?.id || data.orders?.[0]?.id || null;
+        });
       }
+      return data;
     } finally {
       setLoading(false);
     }
   };
 
-  const handleCallCustomer = (phone) => {
-    if (!phone) return;
-    Linking.openURL(`tel:${String(phone).replace(/\s+/g, '')}`).catch(() => {
-      alert(`Calling customer: ${phone}`);
-    });
+  useEffect(() => {
+    load();
+    const offs = [
+      subscribeRiderSocket('assignment:updated', (p) => (!p?.assignmentId || p.assignmentId === assignmentId) && load()),
+      subscribeRiderSocket('assignment:order_cancelled', () => load()),
+      subscribeRiderSocket('kitchen:coverage-updated', () => load()),
+      onRiderSocketReconnect(() => load()),
+    ];
+    return () => offs.forEach((off) => off());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assignmentId, params.orderId]);
+
+  const orders = assignment?.orders || [];
+  const order = orders.find((o) => o.id === selectedId) || firstActive(orders) || orders[0] || null;
+  const customerPoint = toPoint(order?.customer?.coordinates);
+  const delivered = ORDER_STATE.delivered(order);
+  const route = useRoadRoute(coords, customerPoint, { enabled: Boolean(order) && !delivered });
+  const kitchen = assignment?.kitchen || null;
+  const coverage = kitchenCoverage(kitchen);
+
+  const liveOrders = orders.filter((o) => !ORDER_STATE.cancelled(o));
+  const remaining = liveOrders.filter((o) => !ORDER_STATE.delivered(o));
+  const nextOrder = remaining.find((o) => o.id !== order?.id) || null;
+  const zone = getOrderZone(order, kitchen);
+
+  const goBack = () => (router.canGoBack?.() ? router.back() : router.replace('/orders'));
+
+  const arriveAtDoor = async () => {
+    if (arriving) return;
+    setArriving(true);
+    try {
+      // Records the doorstep time; the delivery itself is validated when the code is submitted.
+      await OrdersService.setArrivedAtDoorstep(assignment.id, order.id);
+    } catch {
+      // Not fatal: completing the handover is checked on its own by the server.
+    } finally {
+      setArriving(false);
+      setSheetKey((k) => k + 1);
+      setSheetOpen(true);
+    }
   };
 
-  const handleOpenGps = (address) => {
-    const query = encodeURIComponent(address);
-    Linking.openURL(`https://maps.google.com/?q=${query}`).catch(() => {
-      alert('Opening navigation...');
-    });
+  const onDelivered = (result) => {
+    setSheetOpen(false);
+    if (result.assignment) setAssignment(result.assignment);
+    NotificationService.notifyDeliveryHandover(order.orderNumber, order.customer?.name || 'Customer').catch(() => {});
+    setSuccess({ deliveredOrder: result.order, isBatchComplete: result.isBatchComplete });
   };
 
-  // Handover: the customer reads out the 4-digit delivery code from their order tracking.
-  const handleConfirmHandover = async () => {
-    setSubmittingHandover(true);
-    setHandoverError('');
-
-    const activeOrd = assignment.orders.find((o) => o.id === selectedOrderId);
-    const isCod = activeOrd?.payment?.method === 'cod';
-    if (isCod && !cashConfirmed) {
-      setSubmittingHandover(false);
-      setHandoverError(`Collect ₹${activeOrd.payment.amountToCollect} in cash and tick the confirmation first.`);
+  const afterSuccess = () => {
+    const done = success?.isBatchComplete;
+    setSuccess(null);
+    if (done) {
+      router.replace('/orders');
       return;
     }
-    const result = await OrdersService.completeHandoverDelivery(
-      assignment.id,
-      activeOrd.id,
-      deliveryCode,
-      isCod ? { cashCollectedAmount: activeOrd.payment.amountToCollect } : {}
-    );
-
-    setSubmittingHandover(false);
-
-    if (!result.success) {
-      setHandoverError(result.error || 'Could not complete the delivery.');
-      return;
-    }
-
-    if (result.success) {
-      setShowHandoverModal(false);
-      setDeliveryCode('');
-      setCashConfirmed(false);
-      setAssignment(result.assignment);
-
-      NotificationService.notifyDeliveryHandover(
-        activeOrd.orderNumber,
-        activeOrd.customer.name
-      ).catch(() => {});
-
-      // Trigger delivery success state
-      setSuccessCelebration({
-        deliveredOrder: result.order,
-        isBatchComplete: result.isBatchComplete,
-      });
-    }
+    const next = firstActive(assignment?.orders);
+    if (next) setSelectedId(next.id);
   };
 
-  const handleContinueAfterSuccess = () => {
-    const isComplete = successCelebration?.isBatchComplete;
-    setSuccessCelebration(null);
-
-    if (isComplete) {
-      router.replace('/orders');
-    } else {
-      // Move to next non-delivered order (e.g. Rahul Mehta)
-      const nextOrder = assignment.orders.find((o) => o.status !== 'delivered');
-      if (nextOrder) {
-        setSelectedOrderId(nextOrder.id);
-      }
-    }
-  };
-
-  const handleBack = () => {
-    if (router.canGoBack && router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/orders');
-    }
-  };
-
-  const selectedOrder =
-    assignment?.orders?.find((o) => o.id === selectedOrderId) || assignment?.orders?.[0] || null;
-  const nextOrder = assignment?.orders?.find(
-    (o) => o.id !== selectedOrder?.id && o.status !== 'delivered'
-  );
-  const remainingCount =
-    assignment?.orders?.filter((o) => o.status !== 'delivered')?.length || 0;
-
-  // Customer coordinates for active stop (safe when selectedOrder is null)
-  const localizedCustomerCoords = selectedOrder?.customer?.coordinates || null;
-
-  // Real-time road-based distance & traffic-aware ETA via backend Google Routes API
-  const roadRoute = useRoadRoute(coords, localizedCustomerCoords);
-  const liveDistance = roadRoute.distanceKm;
-  const liveEta = roadRoute.etaMinutes ?? selectedOrder?.etaMinutes ?? null;
-
-  const currentOrderZone = useMemo(() => {
-    if (!selectedOrder) return null;
-    return getOrderZone(selectedOrder, assignment?.kitchen, liveDistance);
-  }, [selectedOrder, assignment, liveDistance]);
-
-  if (loading) {
+  if (loading && !assignment) {
     return (
-      <ResponsiveContainer>
-        <LoadingIndicator variant="map" fullScreen />
+      <ResponsiveContainer header={<Header title="On your way" showBack onBack={goBack} showRefresh={false} />}>
+        <View style={styles.content}>
+          <Skeleton width="100%" height={260} borderRadius={16} />
+          <Card padding="md" style={{ marginTop: Spacing.md }}>
+            <Skeleton width="50%" height={18} />
+            <Skeleton width="90%" height={14} style={{ marginTop: 10 }} />
+            <Skeleton width="100%" height={48} style={{ marginTop: 16 }} />
+          </Card>
+        </View>
       </ResponsiveContainer>
     );
   }
 
-  if (!assignment || !selectedOrder) {
+  if (!assignment || !order) {
     return (
-      <ResponsiveContainer
-        scrollable={true}
-        header={
-          <Header
-            stage="09 / 12 · RIDER JOURNEY"
-            title="Live Route"
-            subtitle="Active delivery route"
-            showBack
-            onRefresh={loadAssignment}
-            onBack={() => router.replace('/orders')}
-          />
-        }>
+      <ResponsiveContainer scrollable header={<Header title="Route" showBack onBack={() => router.replace('/orders')} onRefresh={load} />}>
         <EmptyState
           icon="🧭"
-          title="No active delivery right now"
-          description="Accept an order assignment and confirm kitchen pickup to view the live customer delivery route."
-          actionTitle="View Orders"
+          title="No active route"
+          description="Accept an assignment and collect the orders from the kitchen to see your delivery route here."
+          actionTitle="View orders"
           onAction={() => router.replace('/orders')}
         />
       </ResponsiveContainer>
     );
   }
 
-  // Next Page: Full-screen delivery confirmation screen with smooth animated tick mark
-  if (successCelebration) {
-    return (
-      <DeliverySuccessView
-        assignment={assignment}
-        successCelebration={successCelebration}
-        onContinue={handleContinueAfterSuccess}
-      />
-    );
+  if (success) {
+    return <DeliverySuccessView assignment={assignment} successCelebration={success} onContinue={afterSuccess} />;
   }
 
   return (
     <ResponsiveContainer
-      scrollable={true}
+      scrollable
       header={
         <Header
-          stage="09 / 12 · RIDER JOURNEY"
           title="On your way"
-          subtitle={`${assignment?.assignmentNumber || assignment?.id || 'Batch'} · ${remainingCount} customer deliveries remaining.`}
+          subtitle={`Stop ${order.stopSequence} of ${liveOrders.length} · ${remaining.length} ${remaining.length === 1 ? 'delivery' : 'deliveries'} left`}
           showBack
-          onRefresh={loadAssignment}
-          onBack={handleBack}
+          onBack={goBack}
+          onRefresh={load}
         />
       }>
       <View style={styles.content}>
-        {/* Real-time Telemetry Bar */}
-        <View style={styles.telemetryBar}>
-          <View style={styles.telemetryItem}>
-            <View style={[styles.telemetryDot, isBackground && styles.telemetryDotBg]} />
-            <Text style={styles.telemetryText}>
-              {coords
-                ? `GPS Live: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)} (±${accuracy || 5}m)`
-                : 'GPS: Acquiring satellite lock...'}
-            </Text>
+        {liveOrders.length > 1 ? (
+          <View style={styles.stopTabs} accessibilityRole="tablist">
+            {liveOrders.map((o) => {
+              const selected = o.id === order.id;
+              const done = ORDER_STATE.delivered(o);
+              return (
+                <Pressable
+                  key={o.id}
+                  onPress={() => setSelectedId(o.id)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`Stop ${o.stopSequence}, ${o.customer?.name || 'customer'}${done ? ', delivered' : ''}`}
+                  style={[styles.stopTab, selected && styles.stopTabOn]}>
+                  <Text style={[styles.stopTabTitle, selected && { color: Palette.actionPressed }]}>Stop {o.stopSequence}</Text>
+                  <Text style={Typography.caption} numberOfLines={1}>
+                    {done ? 'Delivered' : o.customer?.name || o.orderNumber}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
-          <View style={styles.telemetryDivider} />
-          <View style={styles.telemetryItem}>
-            <Text style={styles.telemetryText}>
-              {network?.details || 'Online'}
-            </Text>
-          </View>
-        </View>
+        ) : null}
 
-        {/* Multi-Stop Interactive Order Switcher */}
-        {assignment?.orders && assignment.orders.length > 1 && (
-          <View style={styles.stopSwitcherCard}>
-            <View style={styles.stopSwitcherHeader}>
-              <Text style={styles.stopSwitcherLabel}>DELIVERY STOPS ({assignment.orders.length})</Text>
-              <Text style={styles.stopSwitcherHint}>Tap any stop to view & deliver</Text>
-            </View>
-            <View style={styles.stopTabsRow}>
-              {assignment.orders.map((ord) => {
-                const isSelected = ord.id === selectedOrder?.id;
-                const isDelivered = ord.status === 'delivered';
-                const isAtDoorstep = ord.status === 'at_doorstep';
-                return (
-                  <Pressable
-                    key={ord.id}
-                    onPress={() => setSelectedOrderId(ord.id)}
-                    hitSlop={6}
-                    style={({ pressed }) => [
-                      styles.stopTabButton,
-                      isSelected && styles.stopTabButtonActive,
-                      isDelivered && styles.stopTabButtonDelivered,
-                      pressed && { opacity: 0.8 },
-                    ]}>
-                    <View style={styles.stopTabHeaderRow}>
-                      <View
-                        style={[
-                          styles.stopSeqPillSmall,
-                          isSelected && styles.stopSeqPillSmallActive,
-                          isDelivered && styles.stopSeqPillSmallDelivered,
-                        ]}>
-                        <Text
-                          style={[
-                            styles.stopSeqPillTextSmall,
-                            isSelected && styles.stopSeqPillTextSmallActive,
-                            isDelivered && styles.stopSeqPillTextSmallDelivered,
-                          ]}>
-                          Stop {ord.stopSequence}
-                        </Text>
-                      </View>
-                      <View
-                        style={[
-                          styles.stopStatusBadgeSmall,
-                          isDelivered
-                            ? styles.stopStatusBadgeDelivered
-                            : isAtDoorstep
-                            ? styles.stopStatusBadgeAtDoor
-                            : isSelected
-                            ? styles.stopStatusBadgeActive
-                            : styles.stopStatusBadgeNext,
-                        ]}>
-                        <Text
-                          style={[
-                            styles.stopStatusBadgeTextSmall,
-                            isDelivered
-                              ? styles.stopStatusBadgeTextDelivered
-                              : isAtDoorstep
-                              ? styles.stopStatusBadgeTextAtDoor
-                              : isSelected
-                              ? styles.stopStatusBadgeTextActive
-                              : styles.stopStatusBadgeTextNext,
-                          ]}>
-                          {isDelivered ? '✓ DELIVERED' : (isAtDoorstep ? 'AT DOOR' : (isSelected ? 'ACTIVE' : 'NEXT'))}
-                        </Text>
-                      </View>
-                    </View>
-                    <Text style={[styles.stopTabCustomerName, isSelected && styles.stopTabCustomerNameActive]} numberOfLines={1}>
-                      {ord.customer.name}
-                    </Text>
-                    <Text style={styles.stopTabMeta} numberOfLines={1}>
-                      {ord.orderNumber} · {ord.dueTime}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        )}
-
-        {/* Real-Time Map with Live Rider Position */}
-        <MapView
-          destination={`${selectedOrder.customer.name.split(' ')[0]} (Stop ${selectedOrder.stopSequence})`}
-          destinationAddress={selectedOrder.customer.address}
-          currentLocationName={displayAddress || address || (suburb && city && suburb.toLowerCase() !== city.toLowerCase() ? `${suburb}, ${city}` : suburb || 'Current Location')}
-          district={suburb ? suburb.toUpperCase() : (city ? city.toUpperCase() : 'LOCAL ZONE')}
-          distanceKm={liveDistance}
-          etaMinutes={liveEta}
-          targetCoords={localizedCustomerCoords}
-          highlightZone={currentOrderZone?.zoneNumber}
-          height={250}
-          mapMode="google"
-          calloutTitle="Order will be delivered here"
-          calloutSubtitle="Place the pin to your exact location"
-          locationSheetTitle={selectedOrder.customer.shortAddress || 'Srinivasa Nagar'}
-          locationSheetSubtitle={selectedOrder.customer.address}
-          style={styles.mapSpacing}
+        <DeliveryMap
+          title={`Route to ${order.customer?.name || 'customer'}`}
+          rider={coords}
+          kitchen={kitchen ? { coordinates: kitchen.coordinates, name: kitchen.name } : null}
+          customer={customerPoint ? { coordinates: customerPoint, label: order.customer?.name } : null}
+          coverage={coverage}
+          route={delivered ? null : route}
+          height={260}
+          statusLabel={location.status.label}
+          statusTone={location.status.tone}
+          fitTo="route"
         />
 
-        {/* Active Customer Stop Card */}
-        <Card variant="highlighted" padding="lg" style={styles.orderCard}>
-          <View style={styles.orderCardTopRow}>
-            <View style={styles.orderCardHeaderLeft}>
-              <View style={styles.stopPill}>
-                <Text style={styles.stopPillText}>
-                  {selectedOrder.orderNumber} · STOP {selectedOrder.stopSequence} OF {assignment.orders.length}
-                </Text>
-              </View>
-              {currentOrderZone && (
-                <View
-                  style={[
-                    styles.orderZoneBadgeCompact,
-                    { backgroundColor: currentOrderZone.bgColor, borderColor: currentOrderZone.borderColor },
-                  ]}>
-                  <Text style={[styles.orderZoneBadgeTextCompact, { color: currentOrderZone.color }]}>
-                    ◎ {currentOrderZone.badgeText}
-                  </Text>
-                </View>
-              )}
-            </View>
-            <Badge
-              label={selectedOrder.status === 'delivered' ? 'DELIVERED' : 'ONGOING'}
-              variant={selectedOrder.status === 'delivered' ? 'completed' : 'ongoing'}
-              size="sm"
-            />
+        <Card padding="md" style={{ marginTop: Spacing.md }}>
+          <View style={styles.rowBetween}>
+            <Text style={Typography.caption}>
+              {[order.orderNumber, zone?.label].filter(Boolean).join(' · ')}
+            </Text>
+            <Badge label={delivered ? 'Delivered' : 'Out for delivery'} variant={delivered ? 'delivered' : 'ongoing'} size="sm" />
           </View>
-
-          <Text style={[styles.customerName, Typography.h2]}>
-            {selectedOrder.customer.name}
-          </Text>
-          <Text style={[styles.customerAddress, Typography.bodyMedium]}>
-            📍 {selectedOrder.customer.address}
+          <Text style={[Typography.h3, { marginTop: 4 }]}>{order.customer?.name || 'Customer'}</Text>
+          {order.customer?.address ? <Text style={[Typography.secondary, { marginTop: 2 }]}>{order.customer.address}</Text> : null}
+          <Text style={[styles.payLine, isCod(order) && styles.payCod]}>
+            {isCod(order) ? `Collect ${rupees(order.payment?.amountToCollect) || ''} in cash` : paymentLine(order)}
           </Text>
 
-          <View style={styles.etaBadgeRow}>
-            <View style={styles.metricPill}>
-              <Text style={styles.metricPillValue}>
-                {liveEta != null ? `${liveEta} min` : 'Updating...'}
-              </Text>
-              <Text style={styles.metricPillLabel}>
-                {liveDistance != null ? `${liveDistance} km road remaining` : 'Road distance updating'}
-              </Text>
+          {!delivered ? (
+            <View style={styles.routeBox}>
+              <RouteSummary route={route} origin={coords} destination={customerPoint} />
             </View>
-            <View style={styles.metricPill}>
-              <Text style={styles.metricPillValue}>Due {selectedOrder.dueTime}</Text>
-              <Text style={styles.metricPillLabel}>
-                {liveEta != null ? `ETA ${liveEta} min to customer` : 'Route ETA updating'}
-              </Text>
-            </View>
-          </View>
+          ) : null}
 
-          <View style={styles.divider} />
-
-          {/* Quick Contact Actions from Figma */}
           <View style={styles.contactRow}>
             <Button
               title="Message"
               variant="outline"
               size="sm"
+              style={{ flex: 1 }}
               leftIcon={<Icon name="chat" size={16} color={Palette.ink} />}
-              onPress={() =>
-                router.push({
-                  pathname: '/chat',
-                  params: { orderId: selectedOrder.id },
-                })
-              }
-              style={{ flex: 1 }}
+              onPress={() => router.push({ pathname: '/chat', params: { orderId: order.id } })}
             />
-            <Button
-              title="Call"
-              variant="outline"
-              size="sm"
-              leftIcon={<Icon name="phone" size={16} color={Palette.ink} />}
-              onPress={() => handleCallCustomer(selectedOrder.customer.phone)}
-              style={{ flex: 1 }}
-            />
-          </View>
-
-          <View style={styles.actionButtonsCol}>
-            <Button
-              title="Navigate to customer"
-              variant="outline"
-              size="lg"
-              fullWidth
-              leftIcon={<Icon name="route" size={18} color={Palette.ink} />}
-              onPress={() => handleOpenGps(selectedOrder.customer.address)}
-            />
-
-            {selectedOrder.status !== 'delivered' && (
+            {order.customer?.phone ? (
               <Button
-                title="I’ve arrived at doorstep"
-                variant="primary"
-                size="lg"
-                fullWidth
-                leftIcon={<Icon name="check-circle" size={18} color={Palette.white} />}
-                onPress={() => {
-                  OrdersService.setArrivedAtDoorstep(assignment.id, selectedOrder.id).catch(() => {});
-                  setShowHandoverModal(true);
-                }}
+                title="Call"
+                variant="outline"
+                size="sm"
+                style={{ flex: 1 }}
+                leftIcon={<Icon name="phone" size={16} color={Palette.ink} />}
+                onPress={() => callNumber(order.customer.phone)}
+                accessibilityLabel={`Call ${order.customer?.name || 'customer'}`}
               />
-            )}
+            ) : null}
           </View>
         </Card>
 
-        {/* Next Stop Interactive Preview Card */}
-        {nextOrder && (() => {
-          const nextZone = getOrderZone(nextOrder, assignment?.kitchen);
-          return (
-            <Pressable
-              onPress={() => setSelectedOrderId(nextOrder.id)}
-              hitSlop={8}
-              style={({ pressed }) => [
-                styles.nextStopPressable,
-                pressed && { opacity: 0.8, transform: [{ scale: 0.99 }] },
-              ]}>
-              <Card variant="flat" padding="md" style={styles.nextStopCard}>
-                <View style={styles.nextStopHeader}>
-                  <View style={styles.nextStopSeqBadge}>
-                    <Text style={styles.nextStopSeqText}>{nextOrder.stopSequence}</Text>
-                  </View>
-                  <View style={styles.nextStopTitleCol}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <Text style={[styles.nextStopTitle, Typography.bodyBold]}>
-                        Next: {nextOrder.customer.name}
-                      </Text>
-                      {nextZone && (
-                        <View
-                          style={[
-                            styles.orderZoneBadgeCompact,
-                            { backgroundColor: nextZone.bgColor, borderColor: nextZone.borderColor, paddingVertical: 1, paddingHorizontal: 6 },
-                          ]}>
-                          <Text style={[styles.orderZoneBadgeTextCompact, { color: nextZone.color, fontSize: 10 }]}>
-                            ◎ {nextZone.shortLabel}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text style={styles.nextStopSub}>
-                      {nextOrder.orderNumber} · {nextOrder.customer.shortAddress} · Due {nextOrder.dueTime}
-                    </Text>
-                  </View>
-                  <View style={styles.nextStopSwitchActionPill}>
-                    <Text style={styles.nextStopSwitchActionText}>Deliver Stop {nextOrder.stopSequence} →</Text>
-                  </View>
-                </View>
-              </Card>
-            </Pressable>
-          );
-        })()}
-      </View>
-
-      {/* HANDOVER MODAL: delivery code verification */}
-      <Modal visible={showHandoverModal} transparent animationType="slide">
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeaderRow}>
-              <Text style={[styles.modalTitle, Typography.h2]}>Handover to Customer</Text>
-              <Pressable onPress={() => setShowHandoverModal(false)} hitSlop={10}>
-                <Text style={styles.closeIcon}>✕</Text>
-              </Pressable>
-            </View>
-
-            <Text style={[styles.modalContext, Typography.caption]}>
-              At {selectedOrder.customer.name.split(' ')[0]}’s doorstep · Stop {selectedOrder.stopSequence} of {assignment.orders.length}
-            </Text>
-
-            <Card variant="flat" padding="md" style={styles.modalOrderInfoCard}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.modalOrderNumber}>{selectedOrder.orderNumber}</Text>
-                <Badge label="VERIFIED BAG" variant="accepted" size="sm" />
-              </View>
-              <Text style={[styles.modalCustName, Typography.h3]}>
-                {selectedOrder.customer.name}
-              </Text>
-              <Text style={styles.modalAddress}>{selectedOrder.customer.address}</Text>
-              <Text style={styles.modalPayment}>{selectedOrder.payment.status}</Text>
-
-              {/* Items checklist */}
-              <View style={styles.itemsSummary}>
-                {selectedOrder.items.map((item, idx) => (
-                  <Text key={idx} style={styles.itemText}>
-                    ✓ {item.quantity} × {item.name}
-                  </Text>
-                ))}
-              </View>
-            </Card>
-
-            <View style={styles.handoverCheckBlock}>
-              <View style={styles.checkDoneRow}>
-                <Text style={styles.checkDoneGlyph}>✓</Text>
-                <Text style={styles.checkDoneText}>
-                  Sealed thermal package verified. Hand over directly to customer.
-                </Text>
-              </View>
-
-              <Text style={styles.codeLabel}>Customer delivery code</Text>
-              <TextInput
-                value={deliveryCode}
-                onChangeText={(value) => {
-                  setDeliveryCode(value.replace(/\D/g, '').slice(0, 8));
-                  setHandoverError('');
-                }}
-                placeholder="4-digit code"
-                keyboardType="number-pad"
-                maxLength={8}
-                style={styles.codeInput}
-                accessibilityLabel="Customer delivery code"
-              />
-              <Text style={styles.codeHint}>Ask the customer for the code shown in their order tracking.</Text>
-              {selectedOrder.payment?.method === 'cod' ? (
-                <Pressable
-                  onPress={() => {
-                    setCashConfirmed((v) => !v);
-                    setHandoverError('');
-                  }}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: cashConfirmed }}
-                  style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 10 }}
-                >
-                  <Text style={{ fontSize: 18, marginRight: 8 }}>{cashConfirmed ? '☑' : '☐'}</Text>
-                  <Text style={{ flex: 1, fontWeight: '600' }}>
-                    I have collected ₹{selectedOrder.payment.amountToCollect} in cash from the customer
-                  </Text>
-                </Pressable>
-              ) : null}
-              {handoverError ? <Text style={styles.codeError}>{handoverError}</Text> : null}
-
+        {!delivered ? (
+          <View style={styles.actions}>
+            {customerPoint ? (
               <Button
-                title="Handover & Complete Delivery"
-                onPress={handleConfirmHandover}
-                loading={submittingHandover}
+                title="Navigate to customer"
+                variant="outline"
                 size="lg"
                 fullWidth
+                leftIcon={<Icon name="map" size={18} color={Palette.ink} />}
+                onPress={() => openDirections(customerPoint, coords)}
+                accessibilityHint="Opens Google Maps"
               />
+            ) : null}
+            <Button
+              title="I’ve arrived at the doorstep"
+              size="lg"
+              fullWidth
+              loading={arriving}
+              disabled={arriving}
+              leftIcon={<Icon name="check" size={18} color={Palette.white} />}
+              onPress={arriveAtDoor}
+            />
+          </View>
+        ) : null}
 
-              <Text style={styles.modalGuidance}>
-                {nextOrder
-                  ? `Next: ${nextOrder.orderNumber} for ${nextOrder.customer.name.split(' ')[0]}.`
-                  : 'This is the final delivery in your shift assignment.'}
+        {nextOrder ? (
+          <Pressable
+            onPress={() => setSelectedId(nextOrder.id)}
+            accessibilityRole="button"
+            accessibilityLabel={`Next stop: ${nextOrder.customer?.name || nextOrder.orderNumber}`}
+            style={({ pressed }) => [styles.nextStop, pressed && { backgroundColor: Palette.surface }]}>
+            <View style={styles.nextSeq}>
+              <Text style={styles.nextSeqText}>{nextOrder.stopSequence}</Text>
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={Typography.label} numberOfLines={1}>
+                Next: {nextOrder.customer?.name || 'Customer'}
+              </Text>
+              <Text style={Typography.caption} numberOfLines={1}>
+                {[nextOrder.orderNumber, nextOrder.dueTime ? `Due ${nextOrder.dueTime}` : null].filter(Boolean).join(' · ')}
               </Text>
             </View>
-          </View>
-        </View>
-      </Modal>
+            <Icon name="chevron-right" size={18} color={Palette.muted} />
+          </Pressable>
+        ) : null}
+      </View>
+
+      <HandoverSheet
+        key={`${order.id}-${sheetKey}`}
+        visible={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        assignment={assignment}
+        order={order}
+        stopCount={liveOrders.length}
+        isLastStop={!nextOrder}
+        onDelivered={onDelivered}
+      />
     </ResponsiveContainer>
   );
 }
 
+/** Bottom sheet: order summary, delivery code from the customer, cash confirmation for COD, complete. */
+function HandoverSheet({ visible, onClose, assignment, order, stopCount, isLastStop, onDelivered }) {
+  const insets = useSafeAreaInsets();
+  const [code, setCode] = useState('');
+  const [cashCollected, setCashCollected] = useState(false);
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const busy = useRef(false);
+  const cod = isCod(order);
+  const amount = rupees(order?.payment?.amountToCollect);
+
+  if (!order) return null;
+  const pickedUp = ORDER_STATE.pickedUp(order);
+  const canSubmit = code.length === CODE_LENGTH && (!cod || cashCollected) && !submitting;
+
+  const submit = async () => {
+    if (busy.current || !canSubmit) return;
+    busy.current = true;
+    setSubmitting(true);
+    setError('');
+    const result = await OrdersService.completeHandoverDelivery(
+      assignment.id,
+      order.id,
+      code,
+      cod ? { cashCollectedAmount: order.payment.amountToCollect } : {}
+    );
+    busy.current = false;
+    setSubmitting(false);
+    if (result.success) onDelivered(result);
+    else {
+      setError(result.error || 'Could not complete the delivery. Try again.');
+      setCode('');
+    }
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close handover" accessibilityRole="button" />
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.sheetWrap}>
+          <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]} accessibilityViewIsModal>
+            <View style={styles.grabber} />
+            <View style={styles.sheetHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={Typography.h3} accessibilityRole="header">
+                  Handover to customer
+                </Text>
+                <Text style={Typography.secondary}>
+                  Stop {order.stopSequence} of {stopCount}
+                </Text>
+              </View>
+              <Pressable
+                onPress={onClose}
+                hitSlop={4}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                style={({ pressed }) => [styles.closeBtn, pressed && { backgroundColor: Palette.surface }]}>
+                <Icon name="x" size={20} color={Palette.ink} />
+              </Pressable>
+            </View>
+
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: Spacing.sm }}>
+              <View style={styles.summary}>
+                <View style={styles.rowBetween}>
+                  <Text style={Typography.label}>{order.orderNumber}</Text>
+                  {pickedUp ? <Badge label="Picked up" variant="verified" size="sm" /> : null}
+                </View>
+                <Text style={[Typography.cardTitle, { marginTop: 4 }]}>{order.customer?.name || 'Customer'}</Text>
+                {order.customer?.address ? <Text style={Typography.secondary}>{order.customer.address}</Text> : null}
+                <View style={styles.items}>
+                  {(order.items || []).map((item, idx) => (
+                    <Text key={`${item.name}-${idx}`} style={Typography.body}>
+                      {item.quantity} × {item.name}
+                    </Text>
+                  ))}
+                </View>
+                <Text style={Typography.caption}>
+                  {itemCount(order)} · {paymentLine(order)}
+                </Text>
+              </View>
+
+              {pickedUp ? (
+                <View style={styles.verified}>
+                  <Icon name="check-circle" size={18} color={Palette.success} />
+                  <Text style={styles.verifiedText}>
+                    Collected from {assignment?.kitchen?.name || 'the kitchen'}. Ready for handover.
+                  </Text>
+                </View>
+              ) : null}
+
+              <View style={{ marginTop: Spacing.md }}>
+                <DeliveryCodeInput
+                  value={code}
+                  onChange={(v) => {
+                    setCode(v);
+                    if (error) setError('');
+                  }}
+                  length={CODE_LENGTH}
+                  invalid={Boolean(error)}
+                  disabled={submitting}
+                  errorId="handover-error"
+                  hintId="handover-hint"
+                />
+                <Text nativeID="handover-hint" style={[Typography.caption, { marginTop: 8 }]}>
+                  Ask the customer for the code shown in their order tracking.
+                </Text>
+              </View>
+
+              {cod ? (
+                <Checkbox
+                  checked={cashCollected}
+                  onChange={(v) => {
+                    setCashCollected(v);
+                    if (error) setError('');
+                  }}
+                  disabled={submitting}
+                  label={`I have collected ${amount || 'the cash amount'} in cash from the customer.`}
+                  style={{ marginTop: Spacing.sm }}
+                />
+              ) : null}
+
+              {error ? (
+                <View nativeID="handover-error" style={styles.errorBox} accessibilityLiveRegion="assertive">
+                  <Icon name="alert-circle" size={18} color={Palette.redError} />
+                  <Text style={styles.errorText}>{error}</Text>
+                </View>
+              ) : null}
+            </ScrollView>
+
+            <Button
+              title="Handover & complete delivery"
+              size="lg"
+              fullWidth
+              loading={submitting}
+              disabled={!canSubmit}
+              onPress={submit}
+              accessibilityHint={
+                !canSubmit && !submitting
+                  ? cod && !cashCollected
+                    ? 'Enter the code and confirm the cash first'
+                    : 'Enter the 4-digit code first'
+                  : undefined
+              }
+            />
+            <Text style={[Typography.caption, styles.hint]}>
+              {isLastStop ? 'This is the last delivery in this assignment.' : 'The next stop opens after this delivery.'}
+            </Text>
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </Modal>
+  );
+}
+
 const styles = StyleSheet.create({
-  content: {
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
-    paddingBottom: 150, // Adequate clearance for bottom tabs navigation bar
-  },
-  stopSwitcherCard: {
-    backgroundColor: Palette.white,
-    borderRadius: Radius.md,
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-    ...Shadows.card,
-  },
-  stopSwitcherHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  stopSwitcherLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: Palette.muted,
-    letterSpacing: 0.5,
-  },
-  stopSwitcherHint: {
-    fontSize: 11,
-    color: Palette.primary,
-    fontWeight: '700',
-  },
-  stopTabsRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  stopTabButton: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-    borderRadius: Radius.sm,
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    padding: 10,
-    cursor: 'pointer',
-  },
-  stopTabButtonActive: {
-    backgroundColor: Palette.pastelPetal,
-    borderColor: Palette.primary,
-  },
-  stopTabButtonDelivered: {
-    backgroundColor: '#F0FDF4',
-    borderColor: '#BBF7D0',
-  },
-  stopTabHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  stopSeqPillSmall: {
-    backgroundColor: '#E2E8F0',
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: Radius.xs,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  stopSeqPillSmallActive: {
-    backgroundColor: Palette.primary,
-  },
-  stopSeqPillSmallDelivered: {
-    backgroundColor: '#BBF7D0',
-  },
-  stopSeqPillTextSmall: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#475569',
-  },
-  stopSeqPillTextSmallActive: {
-    color: Palette.white,
-  },
-  stopSeqPillTextSmallDelivered: {
-    color: '#15803D',
-  },
-  stopStatusBadgeSmall: {
-    paddingHorizontal: 6,
-    paddingVertical: 2.5,
-    borderRadius: Radius.xs,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  stopStatusBadgeActive: {
-    backgroundColor: '#FFE4F2',
-    borderColor: '#FBCFE8',
-  },
-  stopStatusBadgeDelivered: {
-    backgroundColor: '#DCFCE7',
-    borderColor: '#86EFAC',
-  },
-  stopStatusBadgeAtDoor: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#FDE68A',
-  },
-  stopStatusBadgeNext: {
-    backgroundColor: '#F1F5F9',
-    borderColor: '#E2E8F0',
-  },
-  stopStatusBadgeTextSmall: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-  },
-  stopStatusBadgeTextActive: {
-    color: Palette.primary,
-  },
-  stopStatusBadgeTextDelivered: {
-    color: '#15803D',
-  },
-  stopStatusBadgeTextAtDoor: {
-    color: '#B45309',
-  },
-  stopStatusBadgeTextNext: {
-    color: '#64748B',
-  },
-  stopTabCustomerName: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Palette.ink,
-    marginTop: 2,
-  },
-  stopTabCustomerNameActive: {
-    color: Palette.primary,
-    fontWeight: '800',
-  },
-  stopTabMeta: {
-    fontSize: 11,
-    color: Palette.muted,
-    marginTop: 2,
-  },
-  telemetryBar: {
+  content: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.xs, paddingBottom: Spacing.xxl },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  stopTabs: { flexDirection: 'row', gap: Spacing.xs, marginBottom: Spacing.sm },
+  stopTab: { flex: 1, minHeight: 52, borderWidth: 1, borderColor: Palette.line, backgroundColor: Palette.white, borderRadius: Radius.md, padding: 10 },
+  stopTabOn: { borderColor: Palette.action, backgroundColor: Palette.blush },
+  stopTabTitle: { fontSize: 13, fontWeight: '600', color: Palette.ink },
+  payLine: { marginTop: Spacing.sm, fontSize: 14, fontWeight: '600', color: Palette.muted },
+  payCod: { color: Palette.actionPressed },
+  routeBox: { marginTop: Spacing.md, paddingTop: Spacing.sm, borderTopWidth: 1, borderTopColor: Palette.divider },
+  contactRow: { flexDirection: 'row', gap: Spacing.xs, marginTop: Spacing.md },
+  actions: { gap: Spacing.sm, marginTop: Spacing.md },
+  nextStop: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: Radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    marginBottom: Spacing.sm,
-  },
-  telemetryItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  telemetryDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#10B981',
-  },
-  telemetryDotBg: {
-    backgroundColor: '#3B82F6',
-  },
-  telemetryDivider: {
-    width: 1,
-    height: 10,
-    backgroundColor: '#CBD5E1',
-    marginHorizontal: 4,
-  },
-  telemetryText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#475569',
-    fontVariant: ['tabular-nums'],
-  },
-  mapSpacing: {
-    marginBottom: Spacing.md,
-  },
-  orderCard: {
-    marginBottom: Spacing.md,
-  },
-  orderCardTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  orderCardHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexWrap: 'wrap',
-    flex: 1,
-    marginRight: 8,
-  },
-  orderZoneBadgeCompact: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: Radius.xs,
-    borderWidth: 1,
-  },
-  orderZoneBadgeTextCompact: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-  },
-  stopPill: {
-    backgroundColor: Palette.pastelPetal,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Radius.sm,
-  },
-  stopPillText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: Palette.primary,
-  },
-  customerName: {
-    color: Palette.ink,
-  },
-  customerAddress: {
-    color: Palette.muted,
-    marginTop: 4,
-    lineHeight: 20,
-  },
-  etaBadgeRow: {
-    flexDirection: 'row',
     gap: 12,
     marginTop: Spacing.md,
-  },
-  metricPill: {
-    backgroundColor: '#F3F6F4',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: Radius.sm,
-  },
-  metricPillValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Palette.ink,
-  },
-  metricPillLabel: {
-    fontSize: 11,
-    color: Palette.muted,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Palette.line,
-    marginVertical: Spacing.md,
-  },
-  contactRow: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-    marginBottom: Spacing.md,
-  },
-  actionButtonsCol: {
-    gap: Spacing.sm,
-  },
-  swipeDeliveryBlock: {
-    width: '100%',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 4,
-  },
-  verifyDetailsLink: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  verifyDetailsText: {
-    ...Typography.caption,
-    color: Palette.primary,
-    fontWeight: '700',
-  },
-  nextStopPressable: {
-    marginBottom: Spacing.xl,
-    cursor: 'pointer',
-  },
-  nextStopCard: {
-    backgroundColor: Palette.white,
-    borderColor: '#FFCAE4',
-    borderWidth: 1.5,
-  },
-  nextStopHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  nextStopSeqBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: Palette.pastelPetal,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  nextStopSeqText: {
-    color: Palette.primary,
-    fontWeight: '800',
-    fontSize: 13,
-  },
-  nextStopTitleCol: {
-    flex: 1,
-  },
-  nextStopTitle: {
-    color: Palette.ink,
-  },
-  nextStopSub: {
-    ...Typography.caption,
-    color: Palette.muted,
-    marginTop: 2,
-  },
-  nextStopSwitchActionPill: {
-    backgroundColor: Palette.pastelPetal,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-    borderColor: '#FFB8DC',
-  },
-  nextStopSwitchActionText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: Palette.primary,
-  },
-  // Modal styles
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(23, 25, 28, 0.65)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    backgroundColor: Palette.white,
-    borderTopLeftRadius: Radius.xl,
-    borderTopRightRadius: Radius.xl,
-    padding: Spacing.xl,
-    maxHeight: '90%',
-  },
-  modalHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  modalTitle: {
-    color: Palette.ink,
-  },
-  closeIcon: {
-    fontSize: 18,
-    color: Palette.muted,
-    padding: 4,
-  },
-  modalContext: {
-    color: Palette.muted,
-    marginTop: 4,
-    marginBottom: Spacing.md,
-  },
-  modalOrderInfoCard: {
-    backgroundColor: '#FAFCFA',
-    marginBottom: Spacing.md,
-  },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  modalOrderNumber: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: Palette.primary,
-  },
-  modalCustName: {
-    color: Palette.ink,
-    marginTop: 2,
-  },
-  modalAddress: {
-    ...Typography.caption,
-    color: Palette.muted,
-    marginTop: 2,
-  },
-  modalPayment: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Palette.primary,
-    marginTop: 6,
-  },
-  itemsSummary: {
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: Palette.line,
-  },
-  itemText: {
-    ...Typography.caption,
-    color: Palette.ink,
-    lineHeight: 18,
-  },
-  handoverCheckBlock: {
-    marginTop: Spacing.xs,
-  },
-  codeLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Palette.ink,
-    marginTop: 12,
-    marginBottom: 6,
-  },
-  codeInput: {
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    borderRadius: Radius.md,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    fontSize: 22,
-    letterSpacing: 8,
-    textAlign: 'center',
-    color: Palette.ink,
-    backgroundColor: Palette.white,
-  },
-  codeHint: {
-    fontSize: 12,
-    color: Palette.muted,
-    marginTop: 6,
-    marginBottom: 10,
-  },
-  codeError: {
-    fontSize: 13,
-    color: '#DC2626',
-    marginBottom: 10,
-  },
-  checkDoneRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: Palette.pastelPetal,
-    padding: 12,
-    borderRadius: Radius.md,
-    marginBottom: Spacing.md,
-  },
-  checkDoneGlyph: {
-    color: Palette.primary,
-    fontWeight: '900',
-    fontSize: 16,
-  },
-  checkDoneText: {
-    fontSize: 13,
-    color: Palette.ink,
-    flex: 1,
-    lineHeight: 18,
-  },
-  modalGuidance: {
-    ...Typography.caption,
-    color: Palette.muted,
-    textAlign: 'center',
-    lineHeight: 18,
-    marginTop: 10,
-  },
-  // Success card
-  successCard: {
-    backgroundColor: Palette.white,
-    margin: Spacing.lg,
-    borderRadius: Radius.xl,
-    padding: Spacing.xl,
-    alignItems: 'center',
-    alignSelf: 'center',
-    width: '90%',
-    maxWidth: 420,
-    ...Shadows.card,
-  },
-  successCheckCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: Palette.pastelPetal,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.md,
-  },
-  successCheckGlyph: {
-    fontSize: 28,
-    color: Palette.primary,
-    fontWeight: '900',
-  },
-  successTitle: {
-    color: Palette.ink,
-    textAlign: 'center',
-  },
-  successHeadline: {
-    color: Palette.primary,
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  successDescription: {
-    ...Typography.bodyMedium,
-    color: Palette.muted,
-    textAlign: 'center',
-    marginTop: 4,
-    marginBottom: Spacing.lg,
-  },
-  successProgressBox: {
-    width: '100%',
-    backgroundColor: Palette.canvas,
-    borderRadius: Radius.md,
     padding: Spacing.md,
-    alignItems: 'center',
-    marginBottom: Spacing.xl,
+    borderRadius: Radius.lg,
     borderWidth: 1,
     borderColor: Palette.line,
+    backgroundColor: Palette.white,
   },
-  successStatus: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Palette.primary,
+  nextSeq: { width: 32, height: 32, borderRadius: 16, backgroundColor: Palette.surface, alignItems: 'center', justifyContent: 'center' },
+  nextSeqText: { fontSize: 14, fontWeight: '600', color: Palette.ink },
+  overlay: { flex: 1, backgroundColor: 'rgba(24, 24, 27, 0.4)', justifyContent: 'flex-end' },
+  sheetWrap: { width: '100%', maxWidth: 520, alignSelf: 'center', maxHeight: '92%' },
+  sheet: {
+    backgroundColor: Palette.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.xs,
+    maxHeight: '100%',
   },
-  successProgressHeading: {
-    ...Typography.bodyBold,
-    color: Palette.ink,
-    marginTop: 4,
-  },
-  successRemaining: {
-    ...Typography.caption,
-    color: Palette.muted,
-    marginTop: 2,
-  },
+  grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: Palette.line, marginBottom: Spacing.sm },
+  sheetHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: Spacing.sm },
+  closeBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginTop: -6, marginRight: -8 },
+  summary: { borderWidth: 1, borderColor: Palette.line, borderRadius: Radius.lg, padding: Spacing.md },
+  items: { marginVertical: Spacing.sm, paddingTop: Spacing.sm, borderTopWidth: 1, borderTopColor: Palette.divider, gap: 2 },
+  verified: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: Spacing.sm, backgroundColor: Palette.successBg, borderRadius: Radius.md, paddingVertical: 10, paddingHorizontal: 12 },
+  verifiedText: { flex: 1, fontSize: 13, color: Palette.success, fontWeight: '500' },
+  errorBox: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', backgroundColor: Palette.redBg, borderColor: Palette.errorBorder, borderWidth: 1, borderRadius: Radius.md, padding: 12, marginTop: Spacing.sm },
+  errorText: { flex: 1, fontSize: 14, color: Palette.redError },
+  hint: { textAlign: 'center', marginTop: Spacing.sm },
 });

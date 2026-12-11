@@ -1,549 +1,297 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import {
-  Linking,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
-import {
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Header,
-  Icon,
-  LoadingIndicator,
-  ResponsiveContainer,
-} from '@/components/ui';
+import { Badge, Button, Card, EmptyState, Header, Icon, ResponsiveContainer, RouteSummary, Skeleton } from '@/components/ui';
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
+import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
+import {
+  assignmentStatus,
+  callNumber,
+  initials,
+  isCod,
+  itemCount,
+  kitchenProgress,
+  ORDER_STATE,
+  ordersCountLabel,
+  paymentLine,
+  rupees,
+} from '@/services/display';
 import { OrdersService } from '@/services/ordersService';
-import { getOrderZone } from '@/services/zoneService';
+import { toPoint, useRoadRoute } from '@/services/routeService';
+import { onRiderSocketReconnect, subscribeRiderSocket } from '@/services/socketClient';
+import { formatRadius, getOrderZone, kitchenCoverage } from '@/services/zoneService';
+
+const ON_THE_ROAD = ['picked_up', 'out_for_delivery', 'ongoing'];
+
+/** Why accepting failed, in words a rider can act on. The assignment is reloaded either way. */
+function acceptError(err, latest) {
+  const status = String(latest?.status || '').toLowerCase();
+  if (status === 'cancelled') return 'This assignment was cancelled by the kitchen.';
+  if (err?.status === 403) return 'This assignment is no longer assigned to you.';
+  if (err?.status === 404) return 'This assignment no longer exists.';
+  if (!err?.status) return 'Could not reach Macra. Check your connection and try again.';
+  return err?.message || 'Could not accept this assignment. Try again.';
+}
 
 export default function OrderDetailsScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams();
-
-  const targetId = params.assignmentId;
-  const [assignment, setAssignment] = useState(() => OrdersService.getCachedAssignmentById(targetId));
-  const [loading, setLoading] = useState(() => !OrdersService.getCachedAssignmentById(targetId));
+  const { assignmentId } = useLocalSearchParams();
+  const [assignment, setAssignment] = useState(() => OrdersService.getCachedAssignmentById(assignmentId));
+  const [loading, setLoading] = useState(() => !OrdersService.getCachedAssignmentById(assignmentId));
   const [accepting, setAccepting] = useState(false);
+  const [error, setError] = useState('');
+  const busy = useRef(false);
+  const { coords } = useRealtimeLocation();
 
-  useEffect(() => {
-    loadAssignment();
-  }, [params.assignmentId]);
-
-  const loadAssignment = async () => {
-    if (!assignment) {
-      setLoading(true);
-    }
+  const load = async () => {
     try {
-      const data = await OrdersService.getAssignmentById(targetId);
+      const data = await OrdersService.getAssignmentById(assignmentId);
       if (data) setAssignment(data);
+      return data;
     } finally {
       setLoading(false);
     }
   };
 
-  const handleCallKitchen = () => {
-    const phone = assignment?.kitchen?.phone;
-    if (!phone) {
-      alert('The kitchen phone number is not available. Contact rider support.');
+  useEffect(() => {
+    load();
+    const offs = [
+      subscribeRiderSocket('assignment:updated', (p) => (!p?.assignmentId || p.assignmentId === assignmentId) && load()),
+      subscribeRiderSocket('assignment:order_ready', (p) => (!p?.assignmentId || p.assignmentId === assignmentId) && load()),
+      subscribeRiderSocket('assignment:order_cancelled', () => load()),
+      subscribeRiderSocket('kitchen:coverage-updated', () => load()),
+      onRiderSocketReconnect(() => load()),
+    ];
+    return () => offs.forEach((off) => off());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assignmentId]);
+
+  const kitchen = assignment?.kitchen || null;
+  const kitchenPoint = toPoint(kitchen?.coordinates);
+  const st = String(assignment?.status || '').toLowerCase();
+  const onTheRoad = ON_THE_ROAD.includes(st);
+  const route = useRoadRoute(coords, kitchenPoint, { enabled: Boolean(assignment) && !onTheRoad });
+  const coverage = kitchenCoverage(kitchen);
+
+  const goBack = () => (router.canGoBack?.() ? router.back() : router.replace('/orders'));
+
+  const handlePrimary = async () => {
+    if (busy.current) return;
+    if (onTheRoad) {
+      router.push({ pathname: '/tracking', params: { assignmentId: assignment.id } });
       return;
     }
-    Linking.openURL(`tel:${String(phone).replace(/\s+/g, '')}`).catch(() => {
-      alert(`Calling ${assignment.kitchen.name}: ${phone}`);
-    });
-  };
-
-  const kitchenMapUrl = assignment?.kitchen?.coordinates
-    ? `https://www.google.com/maps/search/?api=1&query=${assignment.kitchen.coordinates.latitude},${assignment.kitchen.coordinates.longitude}`
-    : assignment?.kitchen
-      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${assignment.kitchen.name}, ${assignment.kitchen.address || assignment.kitchen.location || ''}`)}`
-      : '#';
-
-  const handleOpenKitchenLocation = () => {
-    if (!assignment?.kitchen) return;
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.open(kitchenMapUrl, '_blank');
-    } else {
-      Linking.openURL(kitchenMapUrl).catch(() => {
-        alert(`Opening navigation to ${assignment.kitchen.name}: ${assignment.kitchen.address || assignment.kitchen.location}`);
-      });
+    if (st === 'assigned') {
+      busy.current = true;
+      setAccepting(true);
+      setError('');
+      try {
+        const updated = await OrdersService.acceptAssignment(assignment.id);
+        if (updated) setAssignment(updated);
+      } catch (err) {
+        const latest = await load().catch(() => null);
+        const latestStatus = String(latest?.status || '').toLowerCase();
+        // Accepted already (another tap or device): carry on to the kitchen.
+        if (!['accepted', 'arrived_at_kitchen'].includes(latestStatus)) {
+          setError(acceptError(err, latest));
+          return;
+        }
+      } finally {
+        busy.current = false;
+        setAccepting(false);
+      }
     }
+    router.push({ pathname: '/kitchen-pickup', params: { assignmentId: assignment.id } });
   };
 
-  if (loading) {
+  if (loading && !assignment) {
     return (
-      <ResponsiveContainer>
-        <LoadingIndicator message="Loading assignment details..." fullScreen />
+      <ResponsiveContainer header={<Header title="Order details" showBack onBack={goBack} showRefresh={false} />}>
+        <View style={styles.content}>
+          <Card padding="md">
+            <Skeleton width="50%" height={22} />
+            <Skeleton width="80%" height={14} style={{ marginTop: 10 }} />
+            <Skeleton width="100%" height={40} style={{ marginTop: 16 }} />
+          </Card>
+          <Card padding="md" style={{ marginTop: Spacing.md }}>
+            <Skeleton width="40%" height={16} />
+            <Skeleton width="90%" height={14} style={{ marginTop: 10 }} />
+            <Skeleton width="70%" height={14} style={{ marginTop: 8 }} />
+          </Card>
+        </View>
       </ResponsiveContainer>
     );
   }
 
   if (!assignment) {
     return (
-      <ResponsiveContainer
-        scrollable={true}
-        header={
-          <Header
-            stage="06 / 12 · RIDER JOURNEY"
-            title="Order Details"
-            showBack
-            onBack={() => router.replace('/orders')}
-          />
-        }>
+      <ResponsiveContainer scrollable header={<Header title="Order details" showBack onBack={() => router.replace('/orders')} />}>
         <EmptyState
           icon="📋"
           title="Assignment unavailable"
-          description="No active assignment details were found."
-          actionTitle="View Orders"
+          description="This assignment could not be loaded. It may have been completed or reassigned."
+          actionTitle="View orders"
           onAction={() => router.replace('/orders')}
         />
       </ResponsiveContainer>
     );
   }
 
+  const status = assignmentStatus(assignment);
+  const orders = assignment.orders || [];
+  const liveOrders = orders.filter((o) => !ORDER_STATE.cancelled(o));
+  const primaryTitle = onTheRoad ? 'Continue to delivery' : st === 'assigned' ? 'Accept & navigate to kitchen' : 'Navigate to kitchen';
+
   return (
     <ResponsiveContainer
-      scrollable={true}
-      header={
-        <Header
-          stage="06 / 12 · RIDER JOURNEY"
-          title={assignment.assignmentNumber || assignment.id}
-          subtitle={assignment.kitchen?.name || 'Kitchen pickup details'}
-          showBack
-          onBack={() => {
-            if (router.canGoBack && router.canGoBack()) {
-              router.back();
-            } else {
-              router.replace('/orders');
-            }
-          }}
-        />
-      }>
+      scrollable
+      header={<Header title="Order details" subtitle={kitchen?.name || undefined} showBack onBack={goBack} onRefresh={load} />}>
       <View style={styles.content}>
-        {/* Kitchen Pickup Card */}
-        <Card variant="highlighted" padding="lg" style={styles.sectionCard}>
-          <View style={styles.cardHeaderRow}>
-            <Text style={styles.badgeLabel}>
-              {assignment.assignmentNumber || assignment.id} · {(assignment.orders || []).length} ORDERS
-            </Text>
-            <Badge label={assignment.status.toUpperCase()} variant="accepted" size="sm" />
+        {/* Kitchen */}
+        <Card padding="md">
+          <View style={styles.rowBetween}>
+            <Text style={Typography.secondary}>{ordersCountLabel(liveOrders.length)}</Text>
+            <Badge label={status.label} variant={status.variant} size="sm" />
           </View>
-
-          <Text style={[styles.kitchenTitle, Typography.h2]}>
-            {assignment.kitchen.name}
-          </Text>
-          <Pressable
-            href={kitchenMapUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            accessibilityRole="link"
-            role="link"
-            onPress={handleOpenKitchenLocation}
-            hitSlop={8}
-            style={({ pressed }) => [
-              styles.kitchenLocationPressable,
-              pressed && styles.kitchenLocationPressed,
-            ]}
-            accessibilityLabel={`Open location of ${assignment.kitchen.name} on map`}>
-            <Icon name="map-pin" size={14} color={Palette.primary} />
-            <Text style={styles.kitchenAddress}>
-              {assignment.kitchen.location || assignment.kitchen.address}
-            </Text>
-            <Text style={styles.arrowIcon}>↗</Text>
-          </Pressable>
-
-          <View style={styles.kitchenMetaRow}>
-            <Pressable onPress={handleCallKitchen} style={styles.phoneActionRow}>
-              <Icon name="phone" size={14} color={Palette.primary} />
-              <Text style={styles.phoneText}>
-                {assignment.kitchen.phone} · Lead: {assignment.kitchen.leadName}
-              </Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.badgeTimeRow}>
-            <Text style={styles.timeBadge}>
-              Pickup by {assignment.pickupDeadline}
-              {assignment.etaMinutes ? ` (${assignment.etaMinutes} min)` : ''}
-            </Text>
-            <View style={styles.kitchenRadarPill}>
-              <Text style={styles.kitchenRadarText}>◎ 1KM · 2KM · 3KM RADAR</Text>
+          <Text style={[Typography.h3, { marginTop: 6 }]}>{kitchen?.name || 'Kitchen'}</Text>
+          {kitchen?.address ? (
+            <View style={styles.inline}>
+              <Icon name="map-pin" size={15} color={Palette.muted} />
+              <Text style={[Typography.secondary, { flex: 1 }]}>{kitchen.address}</Text>
             </View>
+          ) : null}
+
+          <View style={styles.chips}>
+            <Text style={styles.chip}>{kitchenProgress(assignment)}</Text>
+            {assignment.pickupDeadline ? <Text style={styles.chip}>Pickup by {assignment.pickupDeadline}</Text> : null}
+            {coverage ? <Text style={styles.chip}>Delivery area: {formatRadius(coverage.radiusMeters)}</Text> : null}
           </View>
 
+          {!onTheRoad ? (
+            <View style={styles.routeBox}>
+              <RouteSummary route={route} origin={coords} destination={kitchenPoint} />
+            </View>
+          ) : null}
+
+          {kitchen?.phone ? (
+            <Button
+              title="Call kitchen"
+              variant="outline"
+              size="sm"
+              style={{ marginTop: Spacing.sm, alignSelf: 'flex-start' }}
+              leftIcon={<Icon name="phone" size={15} color={Palette.ink} />}
+              onPress={() => callNumber(kitchen.phone)}
+            />
+          ) : null}
         </Card>
 
-        {/* Customer Delivery Stops Section */}
-        <View style={styles.sectionHeadingRow}>
-          <Text style={[styles.sectionHeading, Typography.h3]}>
-            Customer delivery stops ({assignment.orders?.length || 0})
-          </Text>
-          <Text style={styles.sequenceNote}>Sequential route</Text>
-        </View>
-
-        <View style={styles.stopsList}>
-          {assignment.orders.map((ord) => {
-            const zone = getOrderZone(ord, assignment.kitchen);
-            return (
-              <Card key={ord.id} variant="flat" padding="md" style={styles.stopCard}>
-                <View style={styles.stopTopRow}>
-                  <View style={styles.stopSeqPill}>
-                    <Text style={styles.stopSeqText}>STOP {ord.stopSequence}</Text>
-                  </View>
-                  <Text style={styles.orderIdTag}>{ord.orderNumber}</Text>
-
-                  {/* Prominent Zone Number Badge */}
-                  <View
-                    style={[
-                      styles.orderZoneBadge,
-                      { backgroundColor: zone.bgColor, borderColor: zone.borderColor },
-                    ]}>
-                    <Text style={[styles.orderZoneBadgeText, { color: zone.color }]}>
-                      ◎ {zone.shortLabel}
-                    </Text>
-                  </View>
-
-                  <Text style={styles.dueTimeTag}>Due {ord.dueTime}</Text>
+        {/* Stops */}
+        <Text style={[Typography.h3, styles.section]} accessibilityRole="header">
+          Delivery stops ({liveOrders.length})
+        </Text>
+        {orders.map((o) => {
+          const zone = getOrderZone(o, kitchen);
+          const cancelled = ORDER_STATE.cancelled(o);
+          return (
+            <Card key={o.id} padding="md" style={[styles.stop, cancelled && { opacity: 0.6 }]}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.stopSeq}>Stop {o.stopSequence}</Text>
+                <View style={styles.inline}>
+                  {zone?.label ? <Text style={styles.zone}>{zone.label}</Text> : null}
+                  {cancelled ? <Badge label="Cancelled" variant="cancelled" size="sm" /> : null}
                 </View>
-
-                {/* Zone Radius Banner */}
-                <View
-                  style={[
-                    styles.zoneRadiusBanner,
-                    { backgroundColor: zone.bgColor, borderColor: zone.lightBorder },
-                  ]}>
-                  <Icon name="map-pin" size={13} color={zone.color} />
-                  <Text style={[styles.zoneRadiusText, { color: zone.color }]}>
-                    {zone.badgeText} ({zone.calculatedDistanceKm} km from kitchen)
+              </View>
+              <View style={styles.customerRow}>
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarText}>{initials(o.customer?.name)}</Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={Typography.cardTitle} numberOfLines={1}>
+                    {o.customer?.name || 'Customer'}
                   </Text>
+                  <Text style={Typography.caption}>{o.orderNumber}</Text>
+                  {o.customer?.address ? (
+                    <Text style={[Typography.secondary, { marginTop: 4 }]} numberOfLines={3}>
+                      {o.customer.address}
+                    </Text>
+                  ) : null}
                 </View>
+              </View>
 
-                <View style={styles.customerDetailRow}>
-                  <View style={styles.customerAvatar}>
-                    <Text style={styles.customerAvatarText}>{ord.customer.initials}</Text>
-                  </View>
-                  <View style={styles.customerTextCol}>
-                    <Text style={[styles.customerName, Typography.bodyBold]}>
-                      {ord.customer.name}
-                    </Text>
-                    <Text style={styles.customerAddress} numberOfLines={2}>
-                      📍 {ord.customer.address}
-                    </Text>
-                    <Text style={styles.customerOrderMeta}>
-                      {ord.items.length} items · {ord.payment?.status || (ord.payment?.amount != null ? `₹${ord.payment.amount}` : '')}
-                    </Text>
-                  </View>
-                </View>
+              <View style={styles.items}>
+                {(o.items || []).map((item, idx) => (
+                  <Text key={`${item.name}-${idx}`} style={Typography.body}>
+                    {item.quantity} × {item.name}
+                  </Text>
+                ))}
+              </View>
 
-                {/* Items List */}
-                <View style={styles.itemsBlock}>
-                  {ord.items.map((item, idx) => (
-                    <Text key={idx} style={styles.itemText}>
-                      • {item.quantity} × {item.name}
-                    </Text>
-                  ))}
-                </View>
-              </Card>
-            );
-          })}
-        </View>
+              <View style={[styles.rowBetween, styles.payRow]}>
+                <Text style={Typography.caption}>
+                  {[itemCount(o), o.dueTime ? `Due ${o.dueTime}` : null].filter(Boolean).join(' · ')}
+                </Text>
+                <Text style={[styles.pay, isCod(o) && styles.payCod]}>
+                  {isCod(o) ? `Collect ${rupees(o.payment?.amountToCollect) || ''} in cash` : paymentLine(o)}
+                </Text>
+              </View>
+            </Card>
+          );
+        })}
 
-        {/* CTA Button to Kitchen Navigation */}
-        <View style={styles.ctaWrapper}>
-          {(() => {
-            const st = String(assignment?.status || '').toLowerCase();
-            const isAssigned = st === 'assigned';
-            const isOngoing = ['picked_up', 'out_for_delivery', 'ongoing'].includes(st);
-            return (
-              <Button
-                title={
-                  isOngoing
-                    ? 'Continue to delivery'
-                    : isAssigned
-                      ? 'Accept & Navigate to kitchen'
-                      : 'Navigate to kitchen'
-                }
-                loading={accepting}
-                disabled={accepting}
-                onPress={async () => {
-                  if (isOngoing) {
-                    router.push({
-                      pathname: '/tracking',
-                      params: { assignmentId: assignment.id },
-                    });
-                    return;
-                  }
-                  if (isAssigned) {
-                    setAccepting(true);
-                    try {
-                      const updated = await OrdersService.acceptAssignment(assignment.id);
-                      if (updated) setAssignment(updated);
-                    } catch (err) {
-                      alert(err?.message || 'Could not accept this assignment. Please refresh.');
-                      setAccepting(false);
-                      loadAssignment();
-                      return;
-                    }
-                    setAccepting(false);
-                  }
-                  router.push({
-                    pathname: '/kitchen-pickup',
-                    params: { assignmentId: assignment.id },
-                  });
-                }}
-                size="lg"
-                fullWidth
-                leftIcon={<Icon name="route" size={18} color="#FFFFFF" />}
-              />
-            );
-          })()}
-          <Text style={styles.ctaGuidance}>
-            Next step: reach {assignment?.kitchen?.name || 'the kitchen'} to collect{' '}
-            {assignment?.orders?.length === 1 ? 'the order' : `all ${assignment?.orders?.length || 0} orders`}.
-          </Text>
-        </View>
+        {error ? (
+          <View style={styles.errorBox} accessibilityLiveRegion="assertive">
+            <Icon name="alert-circle" size={18} color={Palette.redError} />
+            <Text style={styles.errorText}>{error}</Text>
+          </View>
+        ) : null}
+
+        {st !== 'cancelled' ? (
+          <>
+            <Button
+              title={primaryTitle}
+              size="lg"
+              fullWidth
+              loading={accepting}
+              disabled={accepting}
+              onPress={handlePrimary}
+              leftIcon={<Icon name={onTheRoad ? 'route' : 'navigate'} size={17} color={Palette.white} />}
+              style={{ marginTop: Spacing.md }}
+            />
+            <Text style={[Typography.caption, styles.hint]}>
+              {onTheRoad
+                ? 'Continue with your delivery stops.'
+                : `Next step: reach ${kitchen?.name || 'the kitchen'} to collect the order${liveOrders.length === 1 ? '' : 's'}.`}
+            </Text>
+          </>
+        ) : null}
       </View>
     </ResponsiveContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.md,
-  },
-  sectionCard: {
-    marginBottom: Spacing.xl,
-    overflow: 'hidden',
-  },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  badgeLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: Palette.primary,
-    letterSpacing: 0.6,
-  },
-  kitchenTitle: {
-    color: Palette.ink,
-  },
-  kitchenLocationPressable: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 6,
-    marginBottom: 4,
-    alignSelf: 'flex-start',
-    backgroundColor: '#FCE7F3',
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 43, 133, 0.15)',
-  },
-  kitchenLocationPressed: {
-    opacity: 0.85,
-    backgroundColor: '#FBCFE8',
-  },
-  kitchenAddress: {
-    color: '#0F172A',
-    fontWeight: '600',
-    fontSize: 13,
-  },
-  arrowIcon: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Palette.primary,
-    marginLeft: 2,
-    lineHeight: 15,
-  },
-  kitchenMetaRow: {
-    marginTop: 8,
-  },
-  phoneActionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  phoneText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Palette.primary,
-  },
-  badgeTimeRow: {
-    marginTop: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  kitchenRadarPill: {
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Radius.full,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  kitchenRadarText: {
-    fontSize: 9.5,
-    fontWeight: '700',
-    color: '#475569',
-    letterSpacing: 0.3,
-  },
-  timeBadge: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Palette.ink,
-    backgroundColor: '#F3F6F4',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Radius.sm,
-    alignSelf: 'flex-start',
-  },
-  sectionHeadingRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    marginBottom: Spacing.sm,
-  },
-  sectionHeading: {
-    color: Palette.ink,
-  },
-  sequenceNote: {
-    ...Typography.caption,
-    color: Palette.muted,
-  },
-  stopsList: {
-    gap: Spacing.md,
-    marginBottom: Spacing.xl,
-  },
-  stopCard: {
-    backgroundColor: Palette.white,
-    overflow: 'hidden',
-  },
-  stopTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  stopSeqPill: {
-    backgroundColor: Palette.pastelPetal,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: Radius.sm,
-  },
-  stopSeqText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: Palette.primary,
-  },
-  orderIdTag: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Palette.ink,
-  },
-  orderZoneBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderRadius: Radius.full,
-    borderWidth: 1,
-  },
-  orderZoneBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-  },
-  zoneRadiusBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    marginBottom: 8,
-  },
-  zoneRadiusText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-  dueTimeTag: {
-    fontSize: 11,
-    color: Palette.muted,
-    fontWeight: '600',
-  },
-  customerDetailRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  customerAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Palette.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  customerAvatarText: {
-    color: Palette.white,
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  customerTextCol: {
-    flex: 1,
-  },
-  customerName: {
-    color: Palette.ink,
-  },
-  customerAddress: {
-    ...Typography.caption,
-    color: Palette.muted,
-    marginTop: 2,
-  },
-  customerOrderMeta: {
-    fontSize: 12,
-    color: Palette.primary,
-    fontWeight: '700',
-    marginTop: 2,
-  },
-  itemsBlock: {
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: Palette.line,
-  },
-  itemText: {
-    ...Typography.caption,
-    color: Palette.ink,
-  },
-  ctaWrapper: {
-    marginTop: Spacing.sm,
-  },
-  ctaGuidance: {
-    ...Typography.caption,
-    color: Palette.muted,
-    textAlign: 'center',
-    marginTop: 8,
-  },
+  content: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.xs, paddingBottom: Spacing.xxl },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: Spacing.sm },
+  chip: { fontSize: 13, color: '#3F3F46', backgroundColor: Palette.surface, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, overflow: 'hidden' },
+  routeBox: { marginTop: Spacing.md, paddingTop: Spacing.sm, borderTopWidth: 1, borderTopColor: Palette.divider },
+  section: { marginTop: Spacing.xl, marginBottom: Spacing.sm },
+  stop: { marginBottom: Spacing.sm },
+  stopSeq: { fontSize: 13, fontWeight: '600', color: Palette.actionPressed },
+  zone: { fontSize: 12, fontWeight: '500', color: '#3F3F46', backgroundColor: Palette.surface, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
+  customerRow: { flexDirection: 'row', gap: 12, marginTop: Spacing.sm },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: Palette.blush, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 14, fontWeight: '600', color: Palette.actionPressed },
+  items: { marginTop: Spacing.sm, paddingTop: Spacing.sm, borderTopWidth: 1, borderTopColor: Palette.divider, gap: 2 },
+  payRow: { marginTop: Spacing.sm },
+  pay: { fontSize: 14, fontWeight: '600', color: Palette.muted },
+  payCod: { color: Palette.actionPressed },
+  errorBox: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', backgroundColor: Palette.redBg, borderColor: Palette.errorBorder, borderWidth: 1, borderRadius: Radius.md, padding: 12, marginTop: Spacing.md },
+  errorText: { flex: 1, fontSize: 14, color: Palette.redError },
+  hint: { textAlign: 'center', marginTop: Spacing.sm },
 });

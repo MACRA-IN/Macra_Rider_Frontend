@@ -5,55 +5,11 @@ import { ApiClient } from './apiClient';
  * The last server response is cached (memory + localStorage) only for an instant first render;
  * every action goes to the server and errors are returned to the screen, never simulated.
  */
-const STORAGE_KEY = 'macra_assignments_cache_v3';
+const STORAGE_KEY = 'macra_assignments_cache_v4';
 
-const KNOWN_KITCHENS = {
-  DS000001: {
-    id: 'DS000001',
-    name: 'Macra Pod - Kondapur',
-    address: 'Near Cafe and Bistro Kondapur 500084, Hyderabad',
-    location: 'Near Cafe and Bistro Kondapur 500084, Hyderabad',
-    coordinates: { latitude: 17.469417, longitude: 78.36025 },
-  },
-  DS000002: {
-    id: 'DS000002',
-    name: 'Macra Ameerpet',
-    address: 'Near AAA Mall Ameerpet',
-    location: 'Near AAA Mall Ameerpet',
-    coordinates: { latitude: 17.437143, longitude: 78.446064 },
-  },
-};
-
-const isPlaceholderText = (value, kitchenId) => {
-  if (!value || typeof value !== 'string') return true;
-  const trimmed = value.trim();
-  if (!trimmed || trimmed === 'Macra Kitchen') return true;
-  if (kitchenId && trimmed.toUpperCase() === String(kitchenId).trim().toUpperCase()) return true;
-  return false;
-};
-
-const enrichAssignment = (assignment) => {
-  if (!assignment || typeof assignment !== 'object') return assignment;
-  const code = String(assignment.kitchenId || assignment.kitchen?.id || '').trim().toUpperCase();
-  const known = KNOWN_KITCHENS[code];
-  if (!known) return assignment;
-  const existing = assignment.kitchen || {};
-  const hasCoords =
-    existing.coordinates &&
-    Number.isFinite(Number(existing.coordinates.latitude)) &&
-    Number.isFinite(Number(existing.coordinates.longitude));
-  return {
-    ...assignment,
-    kitchen: {
-      ...existing,
-      id: existing.id || known.id,
-      name: isPlaceholderText(existing.name, code) ? known.name : existing.name,
-      address: isPlaceholderText(existing.address, code) ? known.address : existing.address,
-      location: isPlaceholderText(existing.location, code) ? known.location : existing.location,
-      coordinates: hasCoords ? existing.coordinates : known.coordinates,
-    },
-  };
-};
+// Kitchen name, address, location and delivery coverage come from the backend only. A missing value stays
+// missing: the screens then hide the map pin or coverage instead of guessing.
+const enrichAssignment = (assignment) => assignment;
 
 const clone = (value) => (value == null ? value : JSON.parse(JSON.stringify(value)));
 
@@ -62,6 +18,7 @@ const loadPersistedAssignments = () => {
     try {
       window.localStorage.removeItem('macra_assignments_cache'); // old cache that could hold demo data
       window.localStorage.removeItem('macra_assignments_cache_v2'); // clear stale pre-update coords
+      window.localStorage.removeItem('macra_assignments_cache_v3'); // held app-side kitchen coordinates
       const stored = window.localStorage.getItem(STORAGE_KEY);
       const parsed = stored ? JSON.parse(stored) : null;
       if (Array.isArray(parsed)) return parsed.map(enrichAssignment);

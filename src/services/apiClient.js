@@ -390,6 +390,17 @@ export const ApiClient = {
       }),
   },
 
+  // ── Maps (Google Routes via the rider backend; the server key never reaches the app) ──
+  maps: {
+    route: (origin, destination, { signal } = {}) =>
+      request(
+        `/maps/route?origin=${encodeURIComponent(`${origin.latitude},${origin.longitude}`)}&destination=${encodeURIComponent(
+          `${destination.latitude},${destination.longitude}`
+        )}`,
+        { forceRefresh: true, signal, timeout: 12000 }
+      ),
+  },
+
   // ── Notifications ───────────────────────────────────────────────────────────
   notifications: {
     getNotifications: () => request('/notifications'),

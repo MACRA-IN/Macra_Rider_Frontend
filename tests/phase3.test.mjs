@@ -8,21 +8,29 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 test('Kitchen pickup enforces READY status per order, Socket.IO sync, and selects only ready orders', () => {
   const pickupSrc = fs.readFileSync(path.join(ROOT, 'src/app/kitchen-pickup.jsx'), 'utf8');
-  assert.match(pickupSrc, /const isOrderReady = \(ord\) => String\(ord\?\.status \|\| ''\)\.toLowerCase\(\) === 'ready'/);
+  const displaySrc = fs.readFileSync(path.join(ROOT, 'src/services/display.js'), 'utf8');
+  assert.match(displaySrc, /ready: \(o\) => String\(o\?\.status \|\| ''\)\.toLowerCase\(\) === 'ready'/);
   assert.match(pickupSrc, /subscribeRiderSocket\('assignment:order_ready'/);
   assert.match(pickupSrc, /onRiderSocketReconnect/);
-  assert.match(pickupSrc, /assignment\.orders\.filter\(isOrderReady\)/);
-  assert.match(pickupSrc, /The kitchen is preparing this order/);
+  // Only bags that are both ticked and READY are sent for pickup; the server re-checks READY.
+  assert.match(pickupSrc, /filter\(\(o\) => o\.bagChecked && ORDER_STATE\.ready\(o\)\)/);
+  assert.match(pickupSrc, /'Preparing'/);
 });
 
-test('Road routing service uses /maps/route with TWO_WHEELER & UNAVAILABLE/STALE states (no fake lines)', () => {
+test('Road routing calls the real /maps/route endpoint and never draws a fake line', () => {
   const routeSrc = fs.readFileSync(path.join(ROOT, 'src/services/routeService.js'), 'utf8');
-  const mapSrc = fs.readFileSync(path.join(ROOT, 'src/components/ui/MapView.jsx'), 'utf8');
-  assert.match(routeSrc, /ApiClient\.get\('\/maps\/route'/);
-  assert.match(routeSrc, /TWO_WHEELER/);
-  assert.match(routeSrc, /status: 'UNAVAILABLE'/);
+  const apiSrc = fs.readFileSync(path.join(ROOT, 'src/services/apiClient.js'), 'utf8');
+  const mapSrc = fs.readFileSync(path.join(ROOT, 'src/components/ui/DeliveryMap.jsx'), 'utf8');
+  // Root cause of "Route unavailable": ApiClient.get does not exist, so every route request threw.
+  assert.doesNotMatch(routeSrc, /ApiClient\.get\(/);
+  assert.match(routeSrc, /ApiClient\.maps\.route\(/);
+  assert.match(apiSrc, /\/maps\/route\?origin=/);
+  assert.match(routeSrc, /status: 'STALE'/);
+  assert.match(routeSrc, /status: 'ERROR'/);
+  assert.match(routeSrc, /AbortController/);
+  // The map draws only the provider polyline (blue) or the last good one (amber, dashed): no straight fallback.
   assert.doesNotMatch(mapSrc, /fallbackLine/);
-  assert.match(mapSrc, /requestAnimationFrame/);
+  assert.match(mapSrc, /L\.polyline\(r\.points/);
 });
 
 test('Real-time chat uses Socket.IO rooms, clientMessageId idempotency, and pagination', () => {

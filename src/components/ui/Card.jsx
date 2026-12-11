@@ -79,9 +79,9 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.white,
     ...Shadows.card,
   },
+  // Same quiet card; kept as a name so older screens still render.
   highlighted: {
     backgroundColor: Palette.white,
-    borderColor: '#C6E7D5',
     ...Shadows.card,
   },
 });

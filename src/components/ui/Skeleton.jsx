@@ -1,14 +1,21 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, Platform, StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { AccessibilityInfo, Animated, Platform, StyleSheet, View } from 'react-native';
 
 import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 
 export function Skeleton({ width = '100%', height = 16, borderRadius = Radius.md, style }) {
-  const opacity = useRef(new Animated.Value(0.45)).current;
+  const [opacity] = useState(() => new Animated.Value(0.45));
 
   useEffect(() => {
-    const loop = Animated.loop(
+    let cancelled = false;
+    let loop = null;
+    // Respect the system "reduce motion" setting: keep a still placeholder.
+    AccessibilityInfo.isReduceMotionEnabled?.()
+      .catch(() => false)
+      .then((reduce) => {
+        if (cancelled || reduce) return;
+        loop = Animated.loop(
       Animated.sequence([
         Animated.timing(opacity, {
           toValue: 0.9,
@@ -21,9 +28,13 @@ export function Skeleton({ width = '100%', height = 16, borderRadius = Radius.md
           useNativeDriver: Platform.OS !== 'web',
         }),
       ])
-    );
-    loop.start();
-    return () => loop.stop();
+        );
+        loop.start();
+      });
+    return () => {
+      cancelled = true;
+      loop?.stop();
+    };
   }, [opacity]);
 
   return (

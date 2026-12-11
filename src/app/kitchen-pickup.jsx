@@ -1,860 +1,380 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Linking,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import {
   Badge,
   Button,
   Card,
+  Checkbox,
+  DeliveryMap,
   EmptyState,
   Header,
   Icon,
-  LoadingIndicator,
-  MapView,
   ResponsiveContainer,
+  RouteSummary,
+  Skeleton,
 } from '@/components/ui';
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
-import { NotificationService } from '@/services/notificationService';
+import { useLocationStatus } from '@/hooks/useLocationStatus';
+import { itemCount, kitchenProgress, openDirections, ORDER_STATE, paymentLine } from '@/services/display';
 import { OrdersService } from '@/services/ordersService';
+import { formatDistance, straightLineMeters, toPoint, useRoadRoute } from '@/services/routeService';
 import { onRiderSocketReconnect, subscribeRiderSocket } from '@/services/socketClient';
-import { getOrderZone } from '@/services/zoneService';
-import { useRoadRoute } from '@/services/routeService';
-import { useRealtimeLocation } from '@/hooks/useRealtimeLocation';
+import { kitchenCoverage } from '@/services/zoneService';
 
-const isOrderReady = (ord) => String(ord?.status || '').toLowerCase() === 'ready';
-const isOrderCancelled = (ord) => String(ord?.status || '').toLowerCase() === 'cancelled';
+const ARRIVED_OR_LATER = ['arrived_at_kitchen', 'picked_up', 'out_for_delivery', 'ongoing'];
+const ON_THE_ROAD = ['picked_up', 'out_for_delivery', 'ongoing'];
+// Only a hint before confirming arrival; the kitchen's delivery radius plays no part in this.
+const FAR_FROM_KITCHEN_METERS = 300;
 
 export default function KitchenPickupScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams();
-
-  const targetId = params.assignmentId;
-  const ARRIVED_OR_LATER = ['arrived_at_kitchen', 'picked_up', 'out_for_delivery', 'ongoing'];
-  const ONGOING_STATUSES = ['picked_up', 'out_for_delivery', 'ongoing'];
-
-  const [assignment, setAssignment] = useState(() => OrdersService.getCachedAssignmentById(targetId));
-  const [hasArrived, setHasArrived] = useState(() => {
-    const cached = OrdersService.getCachedAssignmentById(targetId);
-    return ARRIVED_OR_LATER.includes(String(cached?.status || '').toLowerCase());
-  });
-  const [loading, setLoading] = useState(() => !OrdersService.getCachedAssignmentById(targetId));
+  const { assignmentId } = useLocalSearchParams();
+  const [assignment, setAssignment] = useState(() => OrdersService.getCachedAssignmentById(assignmentId));
+  const [loading, setLoading] = useState(() => !OrdersService.getCachedAssignmentById(assignmentId));
   const [arriving, setArriving] = useState(false);
+  const [confirmFar, setConfirmFar] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [error, setError] = useState('');
+  const busy = useRef(false);
 
-  const { coords, accuracy, isLive, isBackground, getDistanceTo, getEtaTo, network, suburb, city, address, displayAddress } =
-    useRealtimeLocation();
+  const location = useLocationStatus();
+  const { coords } = location;
 
-  useEffect(() => {
-    loadAssignment();
-  }, [params.assignmentId]);
+  const st = String(assignment?.status || '').toLowerCase();
+  const hasArrived = ARRIVED_OR_LATER.includes(st);
+  const kitchen = assignment?.kitchen || null;
+  const kitchenPoint = toPoint(kitchen?.coordinates);
+  const coverage = kitchenCoverage(kitchen);
+  // Hooks run on every render, before any early return.
+  const route = useRoadRoute(coords, kitchenPoint, { enabled: Boolean(assignment) && !hasArrived });
 
-  // Real-time Kitchen -> Rider sync (with reconnect recovery & 10s fallback while orders prepare).
-  useEffect(() => {
-    const syncIfMatch = (payload) => {
-      if (!payload?.assignmentId || !assignment?.id || payload.assignmentId === assignment.id) {
-        loadAssignment();
-      }
-    };
-    const unsubReady = subscribeRiderSocket('assignment:order_ready', syncIfMatch);
-    const unsubUpdate = subscribeRiderSocket('assignment:updated', syncIfMatch);
-    const unsubCancel = subscribeRiderSocket('assignment:order_cancelled', syncIfMatch);
-    const unsubReconn = onRiderSocketReconnect(() => loadAssignment());
-    return () => {
-      unsubReady();
-      unsubUpdate();
-      unsubCancel();
-      unsubReconn();
-    };
-  }, [assignment?.id, params.assignmentId]);
-
-  useEffect(() => {
-    if (!assignment) return undefined;
-    const allReadyOrCancelled = (assignment.orders || []).every((o) => isOrderReady(o) || isOrderCancelled(o));
-    if (allReadyOrCancelled) return undefined;
-    const timer = setInterval(() => {
-      loadAssignment();
-    }, 10000);
-    return () => clearInterval(timer);
-  }, [assignment?.id, assignment?.orders]);
-
-  const loadAssignment = async () => {
-    if (!assignment) {
-      setLoading(true);
-    }
+  const load = async () => {
     try {
-      const data = await OrdersService.getAssignmentById(targetId);
+      const data = await OrdersService.getAssignmentById(assignmentId);
       if (data) {
         setAssignment(data);
-        const st = String(data.status || '').toLowerCase();
-        if (ARRIVED_OR_LATER.includes(st)) {
-          setHasArrived(true);
-        }
-        if (ONGOING_STATUSES.includes(st)) {
+        if (ON_THE_ROAD.includes(String(data.status || '').toLowerCase())) {
           router.replace({
             pathname: '/tracking',
-            params: {
-              assignmentId: data.id,
-              orderId: data.orders?.find((o) => o.bagChecked)?.id || data.orders?.[0]?.id,
-            },
+            params: { assignmentId: data.id, orderId: data.orders?.find((o) => o.bagChecked)?.id || data.orders?.[0]?.id },
           });
         }
       }
+      return data;
     } finally {
       setLoading(false);
     }
   };
 
-  const kitchenToUse = useMemo(() => {
-    return assignment?.kitchen || null;
-  }, [assignment]);
+  useEffect(() => {
+    load();
+    const matches = (p) => !p?.assignmentId || p.assignmentId === assignmentId;
+    const offs = [
+      subscribeRiderSocket('assignment:order_ready', (p) => matches(p) && load()),
+      subscribeRiderSocket('assignment:updated', (p) => matches(p) && load()),
+      subscribeRiderSocket('assignment:order_cancelled', (p) => matches(p) && load()),
+      subscribeRiderSocket('kitchen:coverage-updated', () => load()),
+      onRiderSocketReconnect(() => load()),
+    ];
+    return () => offs.forEach((off) => off());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assignmentId]);
 
-  const handleToggleCheck = (orderId) => {
-    if (!assignment) return;
-    const target = (assignment.orders || []).find((o) => o.id === orderId);
-    if (!target || !isOrderReady(target)) {
-      setErrorMessage('The kitchen is preparing this order. Pickup will become available once the chef marks it ready.');
+  // Fallback refresh every 10 s while any order is still being prepared.
+  const stillPreparing = (assignment?.orders || []).some((o) => !ORDER_STATE.ready(o) && !ORDER_STATE.cancelled(o) && !ORDER_STATE.pickedUp(o));
+  useEffect(() => {
+    if (!stillPreparing) return undefined;
+    const id = setInterval(load, 10000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stillPreparing, assignmentId]);
+
+  const goBack = () => (router.canGoBack?.() ? router.back() : router.replace('/orders'));
+
+  const distanceToKitchen = coords && kitchenPoint ? straightLineMeters(coords, kitchenPoint) : null;
+
+  const markArrived = async () => {
+    if (busy.current) return;
+    if (!confirmFar && location.isFresh && distanceToKitchen != null && distanceToKitchen > FAR_FROM_KITCHEN_METERS) {
+      setConfirmFar(true);
       return;
     }
-    setErrorMessage('');
-    const nextChecked = !target.bagChecked;
-    // Optimistic toggle while backend enforces READY_FOR_PICKUP state
-    setAssignment((prev) => {
-      if (!prev || !prev.orders) return prev;
-      return {
-        ...prev,
-        orders: prev.orders.map((o) =>
-          o.id === orderId ? { ...o, bagChecked: nextChecked } : o
-        ),
-      };
-    });
-
-    OrdersService.toggleOrderBagCheck(assignment.id, orderId).catch((err) => {
-      setErrorMessage(err?.message || 'Could not select this order yet.');
-      loadAssignment();
-    });
-  };
-
-  const handleSelectAll = () => {
-    if (!assignment || !assignment.orders) return;
-    const readyList = assignment.orders.filter(isOrderReady);
-    if (readyList.length === 0) {
-      setErrorMessage('The kitchen is still preparing these orders. Select All activates once orders are marked ready.');
-      return;
-    }
-    const shouldSelectAll = readyList.some((o) => !o.bagChecked);
-    setErrorMessage('');
-    setAssignment((prev) => {
-      if (!prev || !prev.orders) return prev;
-      return {
-        ...prev,
-        orders: prev.orders.map((o) => (isOrderReady(o) ? { ...o, bagChecked: shouldSelectAll } : { ...o, bagChecked: false })),
-      };
-    });
-    readyList.forEach((o) => {
-      if (o.bagChecked !== shouldSelectAll) {
-        OrdersService.toggleOrderBagCheck(assignment.id, o.id).catch(() => loadAssignment());
-      }
-    });
-  };
-
-  const handleOpenGps = () => {
-    const kCoords = kitchenToUse?.coordinates;
-    const url = kCoords
-      ? coords
-        ? `https://www.google.com/maps/dir/?api=1&origin=${coords.latitude},${coords.longitude}&destination=${kCoords.latitude},${kCoords.longitude}&travelmode=two-wheeler`
-        : `https://www.google.com/maps/search/?api=1&query=${kCoords.latitude},${kCoords.longitude}`
-      : `https://maps.google.com/?q=${encodeURIComponent(`${kitchenToUse?.name || 'Macra Ameerpet'}, ${kitchenToUse?.address || kitchenToUse?.location || 'Near AAA Mall Ameerpet'}`)}`;
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.open(url, '_blank');
-    } else {
-      Linking.openURL(url).catch(() => {
-        alert(`Opening navigation to ${kitchenToUse?.name || 'Macra Ameerpet'}...`);
-      });
+    busy.current = true;
+    setArriving(true);
+    setError('');
+    try {
+      if (st === 'assigned') await OrdersService.acceptAssignment(assignment.id);
+      const updated = await OrdersService.markArrivedAtKitchen(assignment.id);
+      if (updated) setAssignment(updated);
+      setConfirmFar(false);
+    } catch (e) {
+      setError(e?.status ? e.message || 'Could not confirm your arrival.' : 'Could not reach Macra. Check your connection and try again.');
+      load();
+    } finally {
+      busy.current = false;
+      setArriving(false);
     }
   };
 
-  const handleConfirmPickup = async () => {
-    const eligibleIds = (assignment.orders || [])
-      .filter((o) => o.bagChecked && isOrderReady(o))
-      .map((o) => o.id);
-    if (eligibleIds.length === 0) {
-      setErrorMessage('The kitchen is preparing your order. Pickup will become available once the chef marks it ready.');
+  const toggleOrder = (order) => {
+    if (!ORDER_STATE.ready(order)) return;
+    setError('');
+    setAssignment((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) => (o.id === order.id ? { ...o, bagChecked: !o.bagChecked } : o)),
+    }));
+    OrdersService.toggleOrderBagCheck(assignment.id, order.id).catch((err) => {
+      setError(err?.message || 'Could not select this order. Try again.');
+      load();
+    });
+  };
+
+  const confirmPickup = async () => {
+    if (busy.current) return;
+    const ids = (assignment.orders || []).filter((o) => o.bagChecked && ORDER_STATE.ready(o)).map((o) => o.id);
+    if (!ids.length) {
+      setError('Select at least one ready order to collect.');
       return;
     }
+    busy.current = true;
     setSubmitting(true);
-    setErrorMessage('');
-    const result = await OrdersService.confirmKitchenPickup(assignment.id, eligibleIds);
+    setError('');
+    const result = await OrdersService.confirmKitchenPickup(assignment.id, ids);
+    busy.current = false;
     setSubmitting(false);
-
     if (result.success) {
-      const firstPicked = result.assignment.orders.find((o) => o.bagChecked || eligibleIds.includes(o.id));
-      router.replace({
-        pathname: '/tracking',
-        params: {
-          assignmentId: assignment.id,
-          orderId: firstPicked ? firstPicked.id : assignment.orders[0].id,
-        },
-      });
+      const first = result.assignment?.orders?.find((o) => ids.includes(o.id)) || assignment.orders[0];
+      router.replace({ pathname: '/tracking', params: { assignmentId: assignment.id, orderId: first.id } });
     } else {
-      setErrorMessage(result.error);
-      loadAssignment();
+      setError(result.error);
+      load();
     }
   };
 
-  if (loading) {
+  if (loading && !assignment) {
     return (
-      <ResponsiveContainer>
-        <LoadingIndicator variant="map" fullScreen />
+      <ResponsiveContainer header={<Header title="To the kitchen" showBack onBack={goBack} showRefresh={false} />}>
+        <View style={styles.content}>
+          <Skeleton width="100%" height={260} borderRadius={16} />
+          <Card padding="md" style={{ marginTop: Spacing.md }}>
+            <Skeleton width="55%" height={18} />
+            <Skeleton width="85%" height={14} style={{ marginTop: 10 }} />
+          </Card>
+        </View>
       </ResponsiveContainer>
     );
   }
 
   if (!assignment) {
     return (
-      <ResponsiveContainer
-        scrollable={true}
-        header={
-          <Header
-            stage="07 / 12 · RIDER JOURNEY"
-            title="To the kitchen"
-            showBack
-            onBack={() => router.replace('/orders')}
-          />
-        }>
+      <ResponsiveContainer scrollable header={<Header title="To the kitchen" showBack onBack={() => router.replace('/orders')} />}>
         <EmptyState
           icon="📦"
           title="Assignment not found"
           description="This assignment could not be loaded or is no longer active."
-          actionTitle="View Orders"
+          actionTitle="View orders"
           onAction={() => router.replace('/orders')}
         />
       </ResponsiveContainer>
     );
   }
 
-  const readyOrders = (assignment.orders || []).filter(isOrderReady);
-  const checkedOrders = readyOrders.filter((o) => o.bagChecked);
-  const checkedCount = checkedOrders.length;
-  const canConfirm = checkedCount > 0 && !submitting;
+  const orders = assignment.orders || [];
+  const readyOrders = orders.filter(ORDER_STATE.ready);
+  const selected = readyOrders.filter((o) => o.bagChecked);
+  const progress = kitchenProgress(assignment);
 
-  const roadRoute = useRoadRoute(coords, kitchenToUse?.coordinates);
-  const liveDistance = roadRoute.distanceKm;
-  const liveEta = roadRoute.etaMinutes ?? (assignment?.etaMinutes ?? null);
+  if (!hasArrived) {
+    return (
+      <ResponsiveContainer
+        scrollable
+        header={
+          <Header
+            title="To the kitchen"
+            subtitle={[kitchen?.name, progress].filter(Boolean).join(' · ')}
+            showBack
+            onBack={goBack}
+            onRefresh={load}
+          />
+        }>
+        <View style={styles.content}>
+          <DeliveryMap
+            title={`Route to ${kitchen?.name || 'kitchen'}`}
+            rider={coords}
+            kitchen={kitchen ? { coordinates: kitchen.coordinates, name: kitchen.name } : null}
+            coverage={coverage}
+            route={route}
+            height={300}
+            statusLabel={location.status.label}
+            statusTone={location.status.tone}
+            fitTo="route"
+          />
 
-  return (
-    <ResponsiveContainer
-      scrollable={true}
-      header={
-        <Header
-          stage={
-            hasArrived
-              ? '08 / 12 · RIDER JOURNEY'
-              : '07 / 12 · RIDER JOURNEY'
-          }
-          title={hasArrived ? 'Confirm pickup' : 'To the kitchen'}
-          subtitle={
-            hasArrived
-              ? `At ${assignment.kitchen.name} · ${readyOrders.length} of ${(assignment.orders || []).length} ready for pickup`
-              : `${assignment.assignmentNumber || assignment.id} · En route to ${assignment.kitchen.name} · ${readyOrders.length > 0 ? `${readyOrders.length} ready` : 'Kitchen preparing'}`
-          }
-          showBack
-          onBack={() => {
-            if (router.canGoBack && router.canGoBack()) {
-              router.back();
-            } else {
-              router.replace('/orders');
-            }
-          }}
-        />
-      }>
-      <View style={styles.content}>
-        {errorMessage && !hasArrived ? (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>{errorMessage}</Text>
-          </View>
-        ) : null}
-        {!hasArrived ? (
-          /* SCREEN 07: KITCHEN NAVIGATION */
-          <View>
-            {/* Real-time Telemetry Bar */}
-            <View style={styles.telemetryBar}>
-              <View style={styles.telemetryItem}>
-                <View style={[styles.telemetryDot, isBackground && styles.telemetryDotBg]} />
-                <Text style={styles.telemetryText}>
-                  {coords
-                    ? `GPS Live: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)} (±${accuracy || 5}m)`
-                    : 'GPS: Acquiring satellite lock...'}
-                </Text>
+          <Card padding="md" style={{ marginTop: Spacing.md }}>
+            <View style={styles.kitchenTop}>
+              <View style={styles.kitchenIcon}>
+                <Icon name="store" size={20} color={Palette.actionPressed} />
               </View>
-              <View style={styles.telemetryDivider} />
-              <View style={styles.telemetryItem}>
-                <Text style={styles.telemetryText}>
-                  {network?.details || 'Online'}
-                </Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={Typography.cardTitle}>{kitchen?.name || 'Kitchen'}</Text>
+                {kitchen?.address ? <Text style={Typography.secondary}>{kitchen.address}</Text> : null}
               </View>
+              <Badge label={progress} variant={readyOrders.length ? 'ready' : 'preparing'} size="sm" />
             </View>
+            <View style={styles.divider} />
+            <RouteSummary route={route} origin={coords} destination={kitchenPoint} />
+          </Card>
 
-            <MapView
-              destination={kitchenToUse?.name || assignment.kitchen.name}
-              destinationAddress={kitchenToUse?.address || kitchenToUse?.location}
-              currentLocationName={displayAddress || address || (suburb && city && suburb.toLowerCase() !== city.toLowerCase() ? `${suburb}, ${city}` : suburb || 'Current Location')}
-              district={kitchenToUse?.location?.split(',')?.[0]?.trim()?.toUpperCase() || 'ZONE'}
-              distanceKm={liveDistance}
-              etaMinutes={liveEta}
-              targetCoords={kitchenToUse?.coordinates}
-              highlightZone={assignment?.orders?.[0] ? getOrderZone(assignment.orders[0], kitchenToUse).zoneNumber : null}
-              height={230}
-              mapMode="google"
-              style={styles.mapSpacing}
-            />
+          {error ? <ErrorBox text={error} /> : null}
 
-            <Card variant="highlighted" padding="lg" style={styles.infoCard}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.stageTag}>{assignment.assignmentNumber || assignment.id} · PICKUP</Text>
-                <Badge
-                  label={String(assignment.status || 'accepted').toUpperCase().replace(/_/g, ' ')}
-                  variant={String(assignment.status || '').toLowerCase() === 'assigned' ? 'assigned' : 'accepted'}
-                  size="sm"
-                />
-              </View>
-
-              <Text style={[styles.kitchenName, Typography.h2]}>
-                {kitchenToUse?.name || assignment.kitchen.name}
+          {confirmFar ? (
+            <View style={styles.warnBox} accessibilityLiveRegion="polite">
+              <Icon name="info" size={18} color={Palette.warning} />
+              <Text style={styles.warnText}>
+                Your location shows you about {formatDistance(distanceToKitchen)} from the kitchen. If you are at the kitchen, confirm
+                again.
               </Text>
-              <Text style={[styles.kitchenAddress, Typography.bodyMedium]}>
-                {kitchenToUse?.address || assignment.kitchen.address}
-              </Text>
+            </View>
+          ) : null}
 
-              <View style={styles.etaBadgeRow}>
-                <View style={styles.metricPill}>
-                  <Text style={styles.metricPillValue}>
-                    {liveDistance != null ? `${liveDistance} km` : roadRoute.status === 'UNAVAILABLE' ? 'Unavailable' : 'Calculating...'}
-                  </Text>
-                  <Text style={styles.metricPillLabel}>
-                    {roadRoute.status === 'STALE' ? 'Road distance (stale)' : 'Road distance to kitchen'}
-                  </Text>
-                </View>
-                <View style={styles.metricPill}>
-                  <Text style={styles.metricPillValue}>
-                    {liveEta != null ? `${liveEta} min` : 'Updating...'}
-                  </Text>
-                  <Text style={styles.metricPillLabel}>
-                    {liveEta != null ? `ETA ${liveEta} min to kitchen` : 'Traffic-aware ETA'}
-                  </Text>
-                </View>
-              </View>
-            </Card>
-
-            <View style={styles.buttonStack}>
+          <View style={styles.actions}>
+            {kitchenPoint ? (
               <Button
                 title="Navigate to kitchen"
                 variant="outline"
                 size="lg"
-                onPress={handleOpenGps}
                 fullWidth
-                leftIcon={<Icon name="route" size={18} color={Palette.ink} />}
+                onPress={() => openDirections(kitchenPoint, coords)}
+                leftIcon={<Icon name="map" size={18} color={Palette.ink} />}
+                accessibilityHint="Opens Google Maps"
               />
-              <Button
-                title="I’ve arrived at kitchen"
-                variant="primary"
-                size="lg"
-                loading={arriving}
-                disabled={arriving}
-                onPress={async () => {
-                  setArriving(true);
-                  setErrorMessage('');
-                  try {
-                    if (String(assignment.status || '').toLowerCase() === 'assigned') {
-                      await OrdersService.acceptAssignment(assignment.id);
-                    }
-                    const updated = await OrdersService.markArrivedAtKitchen(assignment.id);
-                    if (updated) setAssignment(updated);
-                    setHasArrived(true);
-                  } catch (e) {
-                    const msg = e?.message || 'Could not update your arrival. Check your connection and try again.';
-                    setErrorMessage(msg);
-                    loadAssignment();
-                  } finally {
-                    setArriving(false);
-                  }
-                }}
-                fullWidth
-                leftIcon={<Icon name="check-circle" size={18} color={Palette.white} />}
-              />
-            </View>
-
-            <Text style={styles.guidanceText}>
-              Use the side entrance. Collect ready orders before leaving.
-            </Text>
-          </View>
-        ) : (
-          /* SCREEN 08: PICKUP CONFIRMATION (Rider's Choice of 1 or 2 orders) */
-          <View>
-            <Card variant="flat" padding="md" style={styles.arrivalBanner}>
-              <Text style={[styles.arrivalKitchen, Typography.bodyBold]}>
-                {assignment.kitchen.name}
-              </Text>
-              <Text style={[styles.arrivalTime, Typography.caption]}>
-                {assignment.arrivedAtKitchenAt
-                  ? `Arrived ${new Date(assignment.arrivedAtKitchenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                  : 'Arrived at kitchen'}{' '}
-                · Select ready orders to collect
-              </Text>
-            </Card>
-
-            {errorMessage ? (
-              <View style={styles.errorBox}>
-                <Text style={styles.errorText}>{errorMessage}</Text>
-              </View>
             ) : null}
+            <Button
+              title={confirmFar ? 'Yes, I’m at the kitchen' : 'I’ve arrived at kitchen'}
+              size="lg"
+              fullWidth
+              loading={arriving}
+              disabled={arriving}
+              onPress={markArrived}
+              leftIcon={<Icon name="check" size={18} color={Palette.white} />}
+            />
+          </View>
+          <Text style={[Typography.caption, styles.hint]}>
+            You can arrive before the food is ready. Pickup unlocks when the kitchen marks each order ready.
+          </Text>
+        </View>
+      </ResponsiveContainer>
+    );
+  }
 
-            {/* Checklist of Orders - Rider can pick 1 or 2 */}
-            <View style={styles.checklistSection}>
-              <View style={styles.checklistTitleRow}>
-                <Text style={styles.choiceHeading}>
-                  SELECT ORDERS TO COLLECT:
-                </Text>
-                <Pressable
-                  onPress={handleSelectAll}
-                  disabled={readyOrders.length === 0}
-                  hitSlop={8}
-                  style={({ pressed }) => [
-                    styles.selectAllBtn,
-                    readyOrders.length === 0 && styles.selectAllBtnDisabled,
-                    pressed && readyOrders.length > 0 && { opacity: 0.7 },
-                  ]}>
-                  <Text style={[styles.selectAllText, readyOrders.length === 0 && styles.selectAllTextDisabled]}>
-                    {readyOrders.length > 0 && checkedCount === readyOrders.length ? 'Deselect all' : 'Select ready bags ✓'}
-                  </Text>
-                </Pressable>
-              </View>
+  // At the kitchen: pick up ready orders. The backend refuses any order the kitchen has not marked ready.
+  return (
+    <ResponsiveContainer
+      scrollable
+      header={
+        <Header
+          title="Collect orders"
+          subtitle={`${kitchen?.name || 'Kitchen'} · ${readyOrders.length} of ${orders.filter((o) => !ORDER_STATE.cancelled(o)).length} ready`}
+          showBack
+          onBack={goBack}
+          onRefresh={load}
+        />
+      }>
+      <View style={styles.content}>
+        {error ? <ErrorBox text={error} /> : null}
 
-              {assignment.orders.map((ord) => {
-                const ordZone = getOrderZone(ord, kitchenToUse);
-                const ready = isOrderReady(ord);
-                const cancelled = isOrderCancelled(ord);
-                return (
-                  <Card
-                    key={ord.id}
-                    variant={ord.bagChecked && ready ? 'highlighted' : 'flat'}
-                    padding="md"
-                    style={[styles.orderCheckCard, !ready && styles.orderCheckCardWaiting]}>
-                    <View style={styles.orderHeaderRow}>
-                      <View style={styles.orderHeaderLeft}>
-                        <Text style={styles.orderIdText}>{ord.orderNumber}</Text>
-                        {ordZone && (
-                          <View
-                            style={[
-                              styles.orderZoneBadgeCompact,
-                              { backgroundColor: ordZone.bgColor, borderColor: ordZone.borderColor },
-                            ]}>
-                            <Text style={[styles.orderZoneBadgeTextCompact, { color: ordZone.color }]}>
-                              ◎ {ordZone.badgeText}
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-                      <Badge
-                        label={cancelled ? 'CANCELLED' : ready ? 'READY FOR PICKUP' : 'PREPARING · WAITING'}
-                        variant={cancelled ? 'error' : ready ? 'completed' : 'assigned'}
-                        size="sm"
-                      />
-                    </View>
-
-                    <Text style={[styles.customerName, Typography.bodyBold]}>
-                      {ord.customer.name}
-                    </Text>
-                    <Text style={styles.orderSummaryText}>
-                      {ord.items.length} items · {ord.payment?.status || (ord.payment?.amount != null ? `₹${ord.payment.amount}` : '')}
-                    </Text>
-
-                    <View style={styles.itemsBox}>
-                      {ord.items.map((item, idx) => (
-                        <Text key={idx} style={styles.itemLine}>
-                          • {item.quantity} × {item.name}
-                        </Text>
-                      ))}
-                    </View>
-
-                    {!ready ? (
-                      <View style={styles.waitingKitchenBox}>
-                        <Text style={styles.waitingKitchenText}>
-                          {cancelled
-                            ? 'This order was cancelled and cannot be picked up.'
-                            : 'The kitchen is preparing your order. Pickup will become available once the chef marks it ready.'}
-                        </Text>
-                      </View>
-                    ) : (
-                      <Pressable
-                        onPress={() => handleToggleCheck(ord.id)}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        style={({ pressed }) => [
-                          styles.checkboxRow,
-                          ord.bagChecked && styles.checkboxRowChecked,
-                          pressed && { opacity: 0.7 },
-                        ]}>
-                        <View
-                          style={[
-                            styles.checkboxSquare,
-                            ord.bagChecked && styles.checkboxSquareChecked,
-                          ]}>
-                          {ord.bagChecked && <Text style={styles.checkmarkIcon}>✓</Text>}
-                        </View>
-                        <Text style={styles.checkboxLabel}>
-                          {ord.bagChecked ? 'Selected for pickup' : 'Tap to select this order'}
-                        </Text>
-                      </Pressable>
-                    )}
-                  </Card>
-                );
-              })}
-            </View>
-
-            {/* Ready summary card */}
-            <Card variant="flat" padding="md" style={styles.summaryCard}>
-              <View style={styles.summaryTop}>
-                <Text style={[styles.summaryTitle, Typography.bodyBold]}>
-                  {readyOrders.length > 0 ? 'Ready to head out?' : 'Waiting for kitchen'}
-                </Text>
+        {orders.map((o) => {
+          const ready = ORDER_STATE.ready(o);
+          const cancelled = ORDER_STATE.cancelled(o);
+          return (
+            <Card key={o.id} padding="md" style={[styles.orderCard, o.bagChecked && ready && styles.orderSelected]}>
+              <View style={styles.rowBetween}>
+                <Text style={Typography.label}>{o.orderNumber}</Text>
                 <Badge
-                  label={`${checkedCount} of ${readyOrders.length} ready selected`}
-                  variant={checkedCount > 0 ? 'completed' : 'assigned'}
+                  label={cancelled ? 'Cancelled' : ready ? 'Ready' : 'Preparing'}
+                  variant={cancelled ? 'cancelled' : ready ? 'ready' : 'preparing'}
                   size="sm"
                 />
               </View>
-              <Text style={styles.summarySub}>
-                {readyOrders.length > 0
-                  ? 'You can pick 1 or more ready orders based on your preference and bag space.'
-                  : 'Pickup unlocks automatically as soon as the chef marks an order Ready for Pickup.'}
+              <Text style={[Typography.secondary, { marginTop: 2 }]}>
+                {[o.customer?.name, itemCount(o), paymentLine(o)].filter(Boolean).join(' · ')}
               </Text>
-
-              <View style={styles.ctaWrapper}>
-                <Button
-                  title={
-                    readyOrders.length === 0
-                      ? 'Waiting for kitchen to mark ready'
-                      : checkedCount === 0
-                        ? 'Select at least 1 ready order to pick up'
-                        : `Confirm pickup · ${checkedCount} order${checkedCount > 1 ? 's' : ''}`
-                  }
-                  disabled={!canConfirm}
-                  loading={submitting}
-                  size="lg"
-                  fullWidth
-                  onPress={handleConfirmPickup}
-                />
+              <View style={styles.items}>
+                {(o.items || []).map((item, idx) => (
+                  <Text key={`${item.name}-${idx}`} style={Typography.body}>
+                    {item.quantity} × {item.name}
+                  </Text>
+                ))}
               </View>
+              {cancelled ? (
+                <Text style={[Typography.caption, { marginTop: 6 }]}>This order was cancelled. Do not collect it.</Text>
+              ) : ready ? (
+                <Checkbox
+                  checked={Boolean(o.bagChecked)}
+                  onChange={() => toggleOrder(o)}
+                  label="Collected this bag"
+                  style={{ marginTop: 6 }}
+                />
+              ) : (
+                <Text style={[Typography.caption, { marginTop: 6 }]}>The kitchen is preparing this order. It unlocks when it is marked ready.</Text>
+              )}
             </Card>
+          );
+        })}
 
-            <Text style={styles.guidanceText}>
-              Collect selected sealed bags and secure them in your thermal carrier.
-            </Text>
-          </View>
-        )}
+        <Button
+          title={
+            readyOrders.length === 0
+              ? 'Waiting for the kitchen'
+              : selected.length === 0
+                ? 'Select the bags you collected'
+                : `Confirm pickup · ${selected.length} ${selected.length === 1 ? 'order' : 'orders'}`
+          }
+          size="lg"
+          fullWidth
+          disabled={selected.length === 0 || submitting}
+          loading={submitting}
+          onPress={confirmPickup}
+          style={{ marginTop: Spacing.md }}
+        />
+        <Text style={[Typography.caption, styles.hint]}>
+          {readyOrders.length === 0
+            ? 'This screen updates automatically when an order is ready.'
+            : 'Check each bag against the order before you confirm.'}
+        </Text>
       </View>
     </ResponsiveContainer>
   );
 }
 
+function ErrorBox({ text }) {
+  return (
+    <View style={styles.errorBox} accessibilityLiveRegion="assertive">
+      <Icon name="alert-circle" size={18} color={Palette.redError} />
+      <Text style={styles.errorText}>{text}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  content: {
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.md,
-  },
-  telemetryBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: Radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    marginBottom: Spacing.sm,
-  },
-  telemetryItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  telemetryDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#10B981',
-  },
-  telemetryDotBg: {
-    backgroundColor: '#3B82F6',
-  },
-  telemetryDivider: {
-    width: 1,
-    height: 10,
-    backgroundColor: '#CBD5E1',
-    marginHorizontal: 4,
-  },
-  telemetryText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#475569',
-    fontVariant: ['tabular-nums'],
-  },
-  mapSpacing: {
-    marginBottom: Spacing.md,
-  },
-  infoCard: {
-    marginBottom: Spacing.md,
-  },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  stageTag: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: Palette.primary,
-    letterSpacing: 0.6,
-  },
-  kitchenName: {
-    color: Palette.ink,
-  },
-  kitchenAddress: {
-    color: Palette.muted,
-    marginTop: 4,
-  },
-  etaBadgeRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: Spacing.md,
-  },
-  metricPill: {
-    backgroundColor: '#F3F6F4',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: Radius.sm,
-  },
-  metricPillValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Palette.ink,
-  },
-  metricPillLabel: {
-    fontSize: 11,
-    color: Palette.muted,
-  },
-  buttonStack: {
-    gap: Spacing.sm,
-    marginBottom: Spacing.md,
-  },
-  guidanceText: {
-    ...Typography.caption,
-    color: Palette.muted,
-    textAlign: 'center',
-    marginTop: 4,
-  },
-  arrivalBanner: {
-    backgroundColor: Palette.pastelPetal,
-    borderColor: '#FFB8DC',
-    marginBottom: Spacing.md,
-  },
-  arrivalKitchen: {
-    color: Palette.primary,
-  },
-  arrivalTime: {
-    color: Palette.ink,
-    marginTop: 2,
-  },
-  errorBox: {
-    backgroundColor: Palette.redBg,
-    padding: 10,
-    borderRadius: Radius.sm,
-    marginBottom: Spacing.md,
-  },
-  errorText: {
-    ...Typography.caption,
-    color: Palette.redError,
-    fontWeight: '700',
-  },
-  checklistSection: {
-    gap: Spacing.md,
-    marginBottom: Spacing.md,
-  },
-  checklistTitleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  choiceHeading: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: Palette.muted,
-    letterSpacing: 0.8,
-  },
-  selectAllBtn: {
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    borderRadius: Radius.xs,
-    backgroundColor: Palette.pastelPetal,
-    borderWidth: 1,
-    borderColor: '#FFB8DC',
-    cursor: 'pointer',
-  },
-  selectAllText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: Palette.primary,
-  },
-  selectAllBtnDisabled: {
-    backgroundColor: '#F3F4F6',
-    borderColor: '#E5E7EB',
-    cursor: 'default',
-  },
-  selectAllTextDisabled: {
-    color: Palette.muted,
-  },
-  orderCheckCard: {
-    backgroundColor: Palette.white,
-  },
-  orderCheckCardWaiting: {
-    borderColor: '#FDE68A',
-    backgroundColor: '#FFFDF7',
-  },
-  waitingKitchenBox: {
-    marginTop: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: Radius.sm,
-    backgroundColor: Palette.amberBg,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-  },
-  waitingKitchenText: {
-    ...Typography.caption,
-    color: '#92400E',
-    fontWeight: '600',
-  },
-  orderHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  orderHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexWrap: 'wrap',
-    flex: 1,
-    marginRight: 6,
-  },
-  orderZoneBadgeCompact: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: Radius.xs,
-    borderWidth: 1,
-  },
-  orderZoneBadgeTextCompact: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-  },
-  orderIdText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: Palette.primary,
-  },
-  customerName: {
-    color: Palette.ink,
-  },
-  orderSummaryText: {
-    ...Typography.caption,
-    color: Palette.muted,
-    marginTop: 2,
-  },
-  itemsBox: {
-    marginTop: 6,
-    paddingTop: 6,
-    borderTopWidth: 1,
-    borderTopColor: Palette.line,
-  },
-  itemLine: {
-    ...Typography.caption,
-    color: Palette.ink,
-  },
-  checkboxRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: Radius.sm,
-    backgroundColor: '#FAFCFA',
-    borderWidth: 1.5,
-    borderColor: Palette.line,
-    cursor: 'pointer',
-    userSelect: 'none',
-  },
-  checkboxRowChecked: {
-    backgroundColor: Palette.pastelPetal,
-    borderColor: '#FFB8DC',
-  },
-  checkboxSquare: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: Palette.muted,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Palette.white,
-  },
-  checkboxSquareChecked: {
-    borderColor: Palette.primary,
-    backgroundColor: Palette.primary,
-  },
-  checkmarkIcon: {
-    color: Palette.white,
-    fontSize: 13,
-    fontWeight: '900',
-  },
-  checkboxLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Palette.ink,
-  },
-  summaryCard: {
-    marginBottom: Spacing.md,
-  },
-  summaryTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  summaryTitle: {
-    color: Palette.ink,
-  },
-  summarySub: {
-    ...Typography.caption,
-    color: Palette.muted,
-    marginTop: 4,
-  },
-  ctaWrapper: {
-    marginTop: Spacing.md,
-  },
+  content: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.xs, paddingBottom: Spacing.xxl },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  kitchenTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  kitchenIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: Palette.blush, alignItems: 'center', justifyContent: 'center' },
+  divider: { height: 1, backgroundColor: Palette.divider, marginVertical: Spacing.sm },
+  actions: { gap: Spacing.sm, marginTop: Spacing.md },
+  hint: { textAlign: 'center', marginTop: Spacing.sm },
+  orderCard: { marginBottom: Spacing.sm },
+  orderSelected: { borderColor: Palette.action },
+  items: { marginTop: Spacing.sm, paddingTop: Spacing.sm, borderTopWidth: 1, borderTopColor: Palette.divider, gap: 2 },
+  errorBox: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', backgroundColor: Palette.redBg, borderColor: Palette.errorBorder, borderWidth: 1, borderRadius: Radius.md, padding: 12, marginVertical: Spacing.sm },
+  errorText: { flex: 1, fontSize: 14, color: Palette.redError },
+  warnBox: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', backgroundColor: Palette.warningBg, borderColor: Palette.warningBorder, borderWidth: 1, borderRadius: Radius.md, padding: 12, marginTop: Spacing.md },
+  warnText: { flex: 1, fontSize: 14, color: '#78350F' },
 });
+

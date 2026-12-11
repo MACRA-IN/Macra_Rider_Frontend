@@ -135,7 +135,6 @@ export function DeliverySuccessView({
         accessibilityLabel={hasMoreOrders ? `Proceed to Stop ${nextRemainingOrder?.stopSequence}` : "Redirect to home"}>
         {/* Top Header Pill */}
         <View style={styles.topBar}>
-          <Text style={styles.stageTag}>11 / 12 · RIDER JOURNEY</Text>
           <View style={styles.statusPill}>
             <View style={styles.statusDot} />
             <Text style={styles.statusPillText}>Handover Verified</Text>
@@ -269,10 +268,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingTop: Spacing.xs,
-  },
-  stageTag: {
-    ...Typography.stage,
-    color: Palette.muted,
   },
   statusPill: {
     flexDirection: 'row',

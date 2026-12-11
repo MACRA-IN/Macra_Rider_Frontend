@@ -1,32 +1,22 @@
 import { Platform } from 'react-native';
 
-/**
- * Macra Rider Soft Shadows: 0 / 4 / 16, 6% from Figma Foundations
- */
-export const Shadows = {
-  soft: Platform.select({
-    web: {
-      boxShadow: '0 4px 16px rgba(20, 45, 37, 0.06)',
-    },
+/** Minimal shadows: cards rely on a 1px border; only floating elements (sheets, map controls) lift a little. */
+const lift = (y, blur, opacity, elevation) =>
+  Platform.select({
+    web: { boxShadow: `0 ${y}px ${blur}px rgba(24, 24, 27, ${opacity})` },
     default: {
-      shadowColor: '#142D25',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.06,
-      shadowRadius: 16,
-      elevation: 2,
+      shadowColor: '#18181B',
+      shadowOffset: { width: 0, height: y },
+      shadowOpacity: opacity,
+      shadowRadius: blur / 2,
+      elevation,
     },
-  }),
-  card: Platform.select({
-    web: {
-      boxShadow: '0 4px 16px rgba(20, 45, 37, 0.06)',
-    },
-    default: {
-      shadowColor: '#142D25',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.06,
-      shadowRadius: 16,
-      elevation: 2,
-    },
-  }),
-};
+  });
 
+export const Shadows = {
+  none: {},
+  soft: lift(1, 2, 0.04, 1),
+  card: lift(1, 2, 0.04, 1),
+  header: lift(1, 0, 0, 0),
+  elevated: lift(4, 16, 0.08, 4),
+};

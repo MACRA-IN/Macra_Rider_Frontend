@@ -98,7 +98,6 @@ export default function ProfileScreen() {
         scrollable={true}
         header={
           <Header
-            stage="12 / 12 · RIDER JOURNEY"
             title="Your profile"
             subtitle="Verified rider profile and delivery summary."
             onRefresh={() => {

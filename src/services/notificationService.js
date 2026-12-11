@@ -29,6 +29,7 @@ if (Platform.OS !== 'web') {
 
 export const ALLOWED_NOTIFICATION_TYPES = {
   ASSIGNMENT: 'assignment',
+  ORDER_READY: 'order_ready',
   CUSTOMER_MESSAGE: 'customer_message',
   DELIVERY_HANDOVER: 'delivery_handover',
 };
@@ -36,7 +37,41 @@ export const ALLOWED_NOTIFICATION_TYPES = {
 const ALLOWED_TYPES = new Set(Object.values(ALLOWED_NOTIFICATION_TYPES));
 
 let pushToken = null;
+let webAudioCtx = null;
 const notificationListeners = new Set();
+
+function unlockRiderWebAudio() {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!webAudioCtx) webAudioCtx = new Ctx();
+    if (webAudioCtx.state === 'suspended') webAudioCtx.resume().catch(() => {});
+  } catch {}
+}
+
+function playRiderAlertChime() {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!webAudioCtx) webAudioCtx = new Ctx();
+    if (webAudioCtx.state === 'suspended') webAudioCtx.resume().catch(() => {});
+    const now = webAudioCtx.currentTime;
+    [[880, 0, 0.14], [1174.66, 0.16, 0.24]].forEach(([freq, offset, dur]) => {
+      const osc = webAudioCtx.createOscillator();
+      const gain = webAudioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + offset);
+      gain.gain.setValueAtTime(0.14, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
+      osc.connect(gain);
+      gain.connect(webAudioCtx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + dur + 0.02);
+    });
+  } catch {}
+}
 
 export const NotificationService = {
   /**
@@ -45,12 +80,18 @@ export const NotificationService = {
   async init() {
     try {
       // 1. Android Notification Channel (Required for Android 8.0+)
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.addEventListener('pointerdown', unlockRiderWebAudio, { once: true });
+        window.addEventListener('keydown', unlockRiderWebAudio, { once: true });
+      }
       if (Platform.OS === 'android') {
         try {
           await Notifications.setNotificationChannelAsync('macra-dispatch', {
             name: 'Delivery Dispatch Alerts',
             importance: Notifications.AndroidImportance.MAX,
             vibrationPattern: [0, 250, 250, 250],
+            enableVibrate: true,
+            sound: 'default',
             lightColor: '#FF2B85',
             lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
           });
@@ -61,8 +102,10 @@ export const NotificationService = {
         try {
           await Notifications.setNotificationChannelAsync('macra-chat', {
             name: 'Customer & Kitchen Messages',
-            importance: Notifications.AndroidImportance.HIGH,
+            importance: Notifications.AndroidImportance.MAX,
             vibrationPattern: [0, 150, 150],
+            enableVibrate: true,
+            sound: 'default',
             lightColor: '#FF2B85',
           });
         } catch (chanErr) {
@@ -175,6 +218,7 @@ export const NotificationService = {
 
     try {
       if (Platform.OS === 'web') {
+        playRiderAlertChime();
         if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
           new window.Notification(title, {
             body,
@@ -193,6 +237,7 @@ export const NotificationService = {
             data,
             sound: 'default',
             color: '#FF2B85',
+            ...(Platform.OS === 'android' ? { channelId } : {}),
           },
           trigger: null, // deliver immediately
         });
@@ -237,6 +282,17 @@ export const NotificationService = {
       title: `✅ Handover & Delivery Completed`,
       body: `Order ${orderNumber} verified and delivered to ${customerName}. Payout credited.`,
       data: { type: ALLOWED_NOTIFICATION_TYPES.DELIVERY_HANDOVER, orderNumber, customerName },
+      channelId: 'macra-dispatch',
+    });
+  },
+
+  /** 4. Order marked ready for pickup by kitchen */
+  async notifyOrderReady(orderNumber = 'Order', kitchenName = 'Kitchen') {
+    return this.sendNotification({
+      type: ALLOWED_NOTIFICATION_TYPES.ORDER_READY,
+      title: `Order ${orderNumber} Ready for Pickup`,
+      body: `${kitchenName} marked ${orderNumber} packed and ready. Confirm pickup when collected.`,
+      data: { type: ALLOWED_NOTIFICATION_TYPES.ORDER_READY, orderNumber, kitchenName },
       channelId: 'macra-dispatch',
     });
   },

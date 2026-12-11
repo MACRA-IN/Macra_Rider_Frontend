@@ -25,6 +25,7 @@ import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { ChatService } from '@/services/chatService';
+import { NotificationService } from '@/services/notificationService';
 import {
   joinOrderRoom,
   onRiderSocketReconnect,
@@ -106,12 +107,20 @@ export default function ChatScreen() {
     }
     const unsubMsg = subscribeRiderSocket('chat:message', (evt) => {
       if (!evt?.message) return;
+      const fromCustomer = evt.message.sender !== 'rider' && String(evt.message.senderType || '').toUpperCase() !== 'RAIDER';
       setConversations((prev) =>
         prev.map((c) => {
           if (c.id !== evt.conversationId && c.orderId !== evt.orderId) return c;
           return { ...c, messages: mergeMessageList(c.messages || [], evt.message) };
         })
       );
+      if (fromCustomer) {
+        NotificationService.notifyCustomerMessage(
+          activeConv?.customerName || 'Customer',
+          evt.message.text || 'New message',
+          activeConv?.orderNumber || evt.orderId || ''
+        ).catch(() => {});
+      }
       setTimeout(() => {
         flatListRef.current?.scrollToEnd({ animated: true });
       }, 60);
@@ -236,7 +245,6 @@ export default function ChatScreen() {
       <ResponsiveContainer
         header={
           <Header
-            stage="10 / 12 · RIDER JOURNEY"
             title="Customer chat"
             subtitle="Delivery messages"
             showBack
@@ -272,7 +280,6 @@ export default function ChatScreen() {
     <ResponsiveContainer
       header={
         <Header
-          stage="10 / 12 · RIDER JOURNEY"
           title="Customer chat"
           subtitle={`Stay in touch with ${activeConv.recipientName.split(' ')[0]} about the current delivery.`}
           showBack

@@ -61,7 +61,6 @@ export default function LoginScreen() {
       scrollable={true}
       header={
         <Header
-          stage="02 / 12 · RIDER SIGN IN"
           title="macra"
           subtitle="RIDER PARTNER ACCESS"
           showBack

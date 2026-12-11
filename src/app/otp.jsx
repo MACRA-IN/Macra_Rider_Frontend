@@ -86,7 +86,6 @@ export default function OtpScreen() {
       scrollable={true}
       header={
         <Header
-          stage="03 / 12 · RIDER SIGN IN"
           title="macra"
           subtitle="RIDER PARTNER ACCESS"
           showBack
