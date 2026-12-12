@@ -99,16 +99,42 @@ export function ordersCountLabel(n) {
   return `${n} ${n === 1 ? 'order' : 'orders'}`;
 }
 
-/** Opens Google Maps directions to a real destination point (or the place search when no origin is known). */
-export function openDirections(destination, origin) {
+/** Opens Google Maps / native Maps directions to a real destination point. */
+export async function openDirections(destination, origin) {
   const d = toPoint(destination);
   if (!d) return false;
   const o = toPoint(origin);
-  const url = o
+  const googleWebUrl = o
     ? `https://www.google.com/maps/dir/?api=1&origin=${o.latitude},${o.longitude}&destination=${d.latitude},${d.longitude}&travelmode=two-wheeler`
     : `https://www.google.com/maps/dir/?api=1&destination=${d.latitude},${d.longitude}&travelmode=two-wheeler`;
-  if (Platform.OS === 'web' && typeof window !== 'undefined') window.open(url, '_blank', 'noopener');
-  else Linking.openURL(url).catch(() => {});
+
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined') window.open(googleWebUrl, '_blank', 'noopener');
+    return true;
+  }
+
+  if (Platform.OS === 'ios') {
+    const googleAppUrl = o
+      ? `comgooglemaps://?saddr=${o.latitude},${o.longitude}&daddr=${d.latitude},${d.longitude}&directionsmode=driving`
+      : `comgooglemaps://?daddr=${d.latitude},${d.longitude}&directionsmode=driving`;
+    const appleMapsUrl = o
+      ? `https://maps.apple.com/?saddr=${o.latitude},${o.longitude}&daddr=${d.latitude},${d.longitude}&dirflg=d`
+      : `https://maps.apple.com/?daddr=${d.latitude},${d.longitude}&dirflg=d`;
+    try {
+      const hasGoogleMaps = await Linking.canOpenURL(googleAppUrl);
+      await Linking.openURL(hasGoogleMaps ? googleAppUrl : appleMapsUrl);
+      return true;
+    } catch {
+      Linking.openURL(googleWebUrl).catch(() => {});
+      return true;
+    }
+  }
+
+  try {
+    await Linking.openURL(googleWebUrl);
+  } catch {
+    Linking.openURL(`geo:${d.latitude},${d.longitude}?q=${d.latitude},${d.longitude}`).catch(() => {});
+  }
   return true;
 }
 

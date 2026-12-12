@@ -238,6 +238,16 @@ export default function OrderDetailsScreen() {
                   {isCod(o) ? `Collect ${rupees(o.payment?.amountToCollect) || ''} in cash` : paymentLine(o)}
                 </Text>
               </View>
+              {!cancelled && (o.orderId || o.id) ? (
+                <Button
+                  title="Message customer"
+                  variant="outline"
+                  size="sm"
+                  style={{ marginTop: Spacing.sm, alignSelf: 'flex-start' }}
+                  leftIcon={<Icon name="chat" size={14} color={Palette.ink} />}
+                  onPress={() => router.push({ pathname: '/chat', params: { orderId: o.orderId || o.id } })}
+                />
+              ) : null}
             </Card>
           );
         })}

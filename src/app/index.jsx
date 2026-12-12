@@ -165,7 +165,14 @@ export default function HomeScreen() {
 
   const active = useMemo(() => assignments.find(isActive) || null, [assignments]);
   const kitchen = active?.kitchen || null;
-  const coverage = useMemo(() => kitchenCoverage(kitchen), [kitchen]);
+  // With no active delivery, show the delivery area of the kitchen this rider worked with most recently.
+  const areaKitchen = useMemo(() => {
+    if (kitchen) return kitchen;
+    const stamp = (a) => Date.parse(a?.updatedAt || a?.completedAt || a?.createdAt || '') || 0;
+    const recent = [...assignments].sort((a, b) => stamp(b) - stamp(a)).find((a) => kitchenCoverage(a?.kitchen));
+    return recent?.kitchen || null;
+  }, [kitchen, assignments]);
+  const coverage = useMemo(() => kitchenCoverage(areaKitchen), [areaKitchen]);
   const onTheRoad = ON_THE_ROAD.includes(String(active?.status || '').toLowerCase());
   const nextStop = onTheRoad ? (active?.orders || []).find((o) => !ORDER_STATE.delivered(o) && !ORDER_STATE.cancelled(o)) : null;
   const destination = nextStop
@@ -306,7 +313,7 @@ export default function HomeScreen() {
           {[
             { icon: 'package', value: metrics.activeOrders, label: 'Active orders', tab: 'assigned' },
             { icon: 'check-circle', value: metrics.delivered, label: 'Delivered', tab: 'completed' },
-            { icon: 'clock', value: metrics.orders, label: 'Today’s orders', tab: 'assigned' },
+            { icon: 'clock', value: metrics.orders, label: 'Orders today', tab: 'assigned' },
           ].map((s) => (
             <Pressable
               key={s.label}
@@ -332,19 +339,23 @@ export default function HomeScreen() {
           <Text style={Typography.h3} accessibilityRole="header">
             Delivery area
           </Text>
-          {coverage ? <Text style={Typography.secondary}>{formatRadius(coverage.radiusMeters)} radius</Text> : null}
+          {coverage ? (
+            <Text style={[Typography.secondary, { flexShrink: 1, textAlign: 'right' }]} numberOfLines={1}>
+              {[kitchen ? null : areaKitchen?.name, `${formatRadius(coverage.radiusMeters)} radius`].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
         </View>
         <DeliveryMap
           title="Delivery area"
           rider={coords}
-          kitchen={kitchen ? { coordinates: kitchen.coordinates, name: kitchen.name } : null}
+          kitchen={areaKitchen ? { coordinates: areaKitchen.coordinates, name: areaKitchen.name } : null}
           customer={destination?.kind === 'customer' ? destination : null}
           coverage={coverage}
           route={route}
           height={200}
           statusLabel={location.status.label}
           statusTone={location.status.tone}
-          fitTo={kitchen && !onTheRoad ? 'coverage' : 'route'}
+          fitTo={areaKitchen && !onTheRoad ? 'coverage' : 'route'}
         />
         <Card padding="md" style={[styles.block, styles.attached]}>
           <View style={styles.placeRow}>
@@ -370,20 +381,19 @@ export default function HomeScreen() {
                 </View>
               </View>
               <View style={styles.divider} />
-              <View style={styles.routeRow}>
-                <View style={{ flex: 1 }}>
-                  <RouteSummary route={route} origin={coords} destination={destination.coordinates} compact />
-                </View>
-                {destination.coordinates ? (
-                  <Button
-                    title="Navigate"
-                    size="sm"
-                    onPress={() => openDirections(destination.coordinates, coords)}
-                    rightIcon={<Icon name="arrow-right" size={16} color={Palette.white} />}
-                    accessibilityLabel={`Navigate to ${destination.label} in Google Maps`}
-                  />
-                ) : null}
-              </View>
+              <RouteSummary route={route} origin={coords} destination={destination.coordinates} />
+              {destination.coordinates ? (
+                <Button
+                  title={destination.kind === 'kitchen' ? 'Navigate to kitchen' : 'Navigate to delivery'}
+                  size="md"
+                  fullWidth
+                  style={{ marginTop: Spacing.sm }}
+                  onPress={() => openDirections(destination.coordinates, coords)}
+                  leftIcon={<Icon name="navigate" size={16} color={Palette.white} />}
+                  rightIcon={<Icon name="arrow-right" size={16} color={Palette.white} />}
+                  accessibilityLabel={`Navigate to ${destination.label} in Maps`}
+                />
+              ) : null}
             </>
           ) : (
             <Text style={[Typography.secondary, { marginTop: 8 }]}>

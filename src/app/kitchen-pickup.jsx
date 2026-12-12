@@ -362,7 +362,7 @@ function ErrorBox({ text }) {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.xs, paddingBottom: Spacing.xxl },
+  content: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.xs, paddingBottom: 72 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   kitchenTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   kitchenIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: Palette.blush, alignItems: 'center', justifyContent: 'center' },

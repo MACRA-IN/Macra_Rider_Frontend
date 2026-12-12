@@ -86,6 +86,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    minWidth: 0,
     color: Palette.ink,
     fontSize: 16,
     height: '100%',

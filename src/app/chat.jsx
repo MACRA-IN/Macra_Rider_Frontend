@@ -116,9 +116,10 @@ export default function ChatScreen() {
       );
       if (fromCustomer) {
         NotificationService.notifyCustomerMessage(
-          activeConv?.customerName || 'Customer',
+          activeConv?.customerName || evt.customerName || 'Customer',
           evt.message.text || 'New message',
-          activeConv?.orderNumber || evt.orderId || ''
+          activeConv?.orderNumber || evt.orderNumber || evt.orderId || '',
+          evt.message.id || evt.message.clientMessageId || null
         ).catch(() => {});
       }
       setTimeout(() => {
@@ -311,7 +312,7 @@ export default function ChatScreen() {
             <Text style={styles.orderContext}>{activeConv.orderContext}</Text>
           </View>
           <Badge
-            label={activeConv.status === 'ACTIVE' ? 'IN PROGRESS' : 'CLOSED'}
+            label={activeConv.status === 'ACTIVE' ? 'In progress' : 'Delivery finished'}
             variant={activeConv.status === 'ACTIVE' ? 'ongoing' : 'completed'}
             size="sm"
           />

@@ -35,8 +35,7 @@ export function ResponsiveContainer({
     pathname === '/notifications' ||
     pathname === '/order-details' ||
     pathname === '/kitchen-pickup' ||
-    pathname === '/chat' ||
-    pathname === '/tracking';
+    pathname === '/chat';
 
   // Only apply bottom tab bar spacing (72px) on main tab screens where the floating tab bar exists and no fixed footer is present
   const showTabBarPadding = hasTabBar !== undefined ? hasTabBar : (!isStandalone && !footer);
@@ -132,7 +131,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   tabBarPadding: {
-    paddingBottom: 72, // Space for bottom tab bar on main tab screens only
+    paddingBottom: 108, // Space for floating bottom tab bar on main tab screens
   },
   staticContent: {
     flex: 1,

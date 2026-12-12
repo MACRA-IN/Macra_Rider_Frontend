@@ -165,7 +165,7 @@ function ScooterSvg() {
         {/* Scooter Handlebar */}
         <rect x="148" y="78" width="30" height="5" rx="2" fill="#17191C" />
 
-        {/* Macra Thermal Delivery Bag on back */}
+        {/* Macra delivery bag on back */}
         <rect x="22" y="66" width="50" height="48" rx="8" fill="#FF2B85" />
         {/* "M" Monogram on Bag */}
         <path d="M37 98V80l10 11 10-11v18" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -209,7 +209,7 @@ function ScooterSvg() {
       {/* Scooter Handlebar */}
       <Rect x="148" y="78" width="30" height="5" rx="2" fill="#17191C" />
 
-      {/* Macra Thermal Delivery Bag on back */}
+      {/* Macra delivery bag on back */}
       <Rect x="22" y="66" width="50" height="48" rx="8" fill="#FF2B85" />
       {/* "M" Monogram on Bag */}
       <Path d="M37 98V80l10 11 10-11v18" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />

@@ -473,7 +473,7 @@ function HandoverSheet({ visible, onClose, assignment, order, stopCount, isLastS
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.xs, paddingBottom: Spacing.xxl },
+  content: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.xs, paddingBottom: 112 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   stopTabs: { flexDirection: 'row', gap: Spacing.xs, marginBottom: Spacing.sm },
   stopTab: { flex: 1, minHeight: 52, borderWidth: 1, borderColor: Palette.line, backgroundColor: Palette.white, borderRadius: Radius.md, padding: 10 },

@@ -39,6 +39,7 @@ const ALLOWED_TYPES = new Set(Object.values(ALLOWED_NOTIFICATION_TYPES));
 let pushToken = null;
 let webAudioCtx = null;
 const notificationListeners = new Set();
+const recentChatKeys = new Set();
 
 function unlockRiderWebAudio() {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return;
@@ -265,10 +266,18 @@ export const NotificationService = {
   },
 
   /** 2. Customer message notification */
-  async notifyCustomerMessage(customerName = 'Customer', message = 'New message received', orderNumber = '') {
+  async notifyCustomerMessage(customerName = 'Customer', message = 'New message received', orderNumber = '', dedupeKey = null) {
+    if (dedupeKey) {
+      if (recentChatKeys.has(dedupeKey)) return false;
+      recentChatKeys.add(dedupeKey);
+      if (recentChatKeys.size > 200) {
+        const oldest = recentChatKeys.values().next().value;
+        if (oldest) recentChatKeys.delete(oldest);
+      }
+    }
     return this.sendNotification({
       type: ALLOWED_NOTIFICATION_TYPES.CUSTOMER_MESSAGE,
-      title: `💬 Message from ${customerName}`,
+      title: `Message from ${customerName}`,
       body: orderNumber ? `${message} · Order ${orderNumber}` : message,
       data: { type: ALLOWED_NOTIFICATION_TYPES.CUSTOMER_MESSAGE, customerName, orderNumber },
       channelId: 'macra-chat',

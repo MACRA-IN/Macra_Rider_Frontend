@@ -86,7 +86,7 @@ export default function LoginScreen() {
 
             <View style={styles.phoneFieldWrapper}>
               <Input
-                placeholder="Enter 10-digit mobile number"
+                placeholder="Mobile number"
                 keyboardType="phone-pad"
                 maxLength={11}
                 value={formatPhoneNumber(inputPhone)}
@@ -184,6 +184,7 @@ const styles = StyleSheet.create({
   },
   phoneFieldWrapper: {
     flex: 1,
+    minWidth: 0, // a text box has a built-in minimum width on web; without this it pushes past the card on small phones
   },
   fieldHelper: {
     ...Typography.caption,

@@ -223,18 +223,20 @@ export default function ProfileScreen() {
           <View style={styles.rowDivider} />
 
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>
-              Emergency contact · {currentRider.emergencyContact.name}
+            <Text style={styles.detailLabel}>Emergency contact</Text>
+            <Text style={styles.detailValue}>
+              {[currentRider.emergencyContact?.name, currentRider.emergencyContact?.phone]
+                .filter((v) => v && v !== '—')
+                .join(' · ') || 'Not added'}
             </Text>
-            <Text style={styles.detailValue}>{currentRider.emergencyContact.phone}</Text>
           </View>
         </Card>
 
-        {/* Today's History from Figma */}
+        {/* All completed deliveries (not only today's: today's numbers are on Home) */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionTitle, Typography.h3]}>Today’s history</Text>
+          <Text style={[styles.sectionTitle, Typography.h3]}>Delivery history</Text>
           <Text style={styles.historySummaryText}>
-            {deliveredOrders} delivered · {completedAssignments.length} completed assignments · {liveStatus?.todayMetrics?.activeOrders ?? currentRider.todayMetrics.activeOrders} active orders
+            {deliveredOrders} {deliveredOrders === 1 ? 'order' : 'orders'} delivered · {completedAssignments.length} {completedAssignments.length === 1 ? 'trip' : 'trips'} in total
           </Text>
         </View>
 

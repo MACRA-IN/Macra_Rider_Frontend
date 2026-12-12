@@ -73,9 +73,9 @@ function Metric({ icon, value, label }) {
       <View style={styles.metricIcon}>
         <Icon name={icon} size={18} color={Palette.actionPressed} />
       </View>
-      <View>
-        <Text style={styles.metricValue}>{value}</Text>
-        <Text style={styles.metricLabel}>{label}</Text>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.metricValue} numberOfLines={1}>{value}</Text>
+        <Text style={styles.metricLabel} numberOfLines={1}>{label}</Text>
       </View>
     </View>
   );
