@@ -1,40 +1,14 @@
 /**
  * Macra Raider API Client
  * Seamlessly connects the Expo / React Native frontend to the Macra Raider Backend API.
- * Default Base URL: http://localhost:5000/api/v1 (or Android emulator http://10.0.2.2:5000/api/v1)
+ * Override via EXPO_PUBLIC_API_URL in .env.local (e.g. http://localhost:5000/api/v1 for local backend).
  */
-
-import Constants from 'expo-constants';
-import { Platform } from 'react-native';
 
 const getBaseUrl = () => {
   if (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL;
   }
-  const port = (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_PORT) || '5000';
-
-  // Automatically detect host LAN IP when accessing from browser / mobile web (e.g. 172.20.10.x, 192.168.x.x)
-  if (typeof window !== 'undefined' && window.location?.hostname) {
-    const host = window.location.hostname;
-    if (host && host !== 'localhost' && host !== '127.0.0.1') {
-      const protocol = window.location.protocol || 'http:';
-      return `${protocol}//${host}:${port}/api/v1`;
-    }
-  }
-
-  // Automatically extract host laptop IP when running in Expo Go on a mobile phone
-  const hostUri = Constants.expoConfig?.hostUri || Constants.manifest2?.extra?.expoClient?.hostUri;
-  if (hostUri) {
-    const ip = hostUri.split(':')[0];
-    if (ip && ip !== 'localhost' && ip !== '127.0.0.1') {
-      return `http://${ip}:${port}/api/v1`;
-    }
-  }
-
-  if (Platform.OS === 'android') {
-    return `http://10.0.2.2:${port}/api/v1`;
-  }
-  return `http://localhost:${port}/api/v1`;
+  return 'https://rider.34-100-197-170.sslip.io/api/v1';
 };
 
 export const API_BASE_URL = getBaseUrl();
@@ -178,7 +152,7 @@ async function request(endpoint, options = {}) {
     ...options.headers,
   };
 
-  const timeoutMs = options.timeout || 15000;
+  const timeoutMs = options.timeout || 25000;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -220,6 +194,11 @@ async function request(endpoint, options = {}) {
     if (method === 'GET') {
       const stale = getCache.get(cacheKey);
       if (stale) return stale.data;
+    }
+    if (err?.name === 'AbortError') {
+      const timeoutErr = new Error('The request timed out. Check your connection and try again.');
+      timeoutErr.code = 'TIMEOUT';
+      throw timeoutErr;
     }
     throw err;
   }

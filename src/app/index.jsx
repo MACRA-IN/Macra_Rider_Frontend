@@ -215,7 +215,9 @@ export default function HomeScreen() {
       showToast(next ? 'You’re online. New deliveries will come to you.' : 'You’re offline. You won’t get new deliveries.');
     } catch (err) {
       setAvailabilityError(
-        err?.status ? err.message || 'Your status could not be changed.' : 'Could not reach Macra. Check your connection and try again.'
+        err?.status || err?.code === 'TIMEOUT'
+          ? err.message || 'Your status could not be changed.'
+          : 'Could not reach Macra. Check your connection and try again.'
       );
     } finally {
       setSavingAvailability(false);
