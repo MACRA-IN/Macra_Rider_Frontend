@@ -1,7 +1,8 @@
 import { io } from 'socket.io-client';
-import { API_BASE_URL, getAuthToken } from './apiClient';
+import { API_BASE_URL, getAuthToken, tryRefreshAccessToken } from './apiClient';
 
 let socket = null;
+let socketRefreshInFlight = null;
 const eventSubscribers = new Map();
 const reconnectHandlers = new Set();
 
@@ -23,20 +24,14 @@ export function ensureRiderSocket() {
   const token = getAuthToken();
   if (!token) return null;
 
-  if (socket && socket.auth?.token === token) {
+  if (socket) {
     if (!socket.connected) socket.connect();
     return socket;
   }
 
-  if (socket) {
-    socket.removeAllListeners();
-    socket.disconnect();
-    socket = null;
-  }
-
   socket = io(socketOrigin(), {
-    auth: { token },
-    transports: ['websocket', 'polling'],
+    auth: (cb) => cb({ token: getAuthToken() }),
+    transports: ['polling', 'websocket'],
     reconnection: true,
     reconnectionDelay: 1000,
     reconnectionDelayMax: 8000,
@@ -48,6 +43,20 @@ export function ensureRiderSocket() {
         cb();
       } catch {}
     });
+  });
+
+  socket.on('connect_error', (err) => {
+    const msg = String(err?.message || '').toLowerCase();
+    if ((msg.includes('token') || msg.includes('auth')) && !socketRefreshInFlight) {
+      socketRefreshInFlight = tryRefreshAccessToken()
+        .then((ok) => {
+          if (!ok) disconnectRiderSocket();
+        })
+        .catch(() => {})
+        .finally(() => {
+          socketRefreshInFlight = null;
+        });
+    }
   });
 
   for (const eventName of [
