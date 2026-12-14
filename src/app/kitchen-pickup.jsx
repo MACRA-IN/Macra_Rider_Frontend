@@ -11,6 +11,7 @@ import {
   EmptyState,
   Header,
   Icon,
+  KitchenMapLink,
   ResponsiveContainer,
   RouteSummary,
   Skeleton,
@@ -222,7 +223,7 @@ export default function KitchenPickupScreen() {
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={Typography.cardTitle}>{kitchen?.name || 'Kitchen'}</Text>
-                {kitchen?.address ? <Text style={Typography.secondary}>{kitchen.address}</Text> : null}
+                <KitchenMapLink kitchen={kitchen} origin={coords} />
               </View>
               <Badge label={progress} variant={readyOrders.length ? 'ready' : 'preparing'} size="sm" />
             </View>

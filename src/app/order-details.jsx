@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Badge, Button, Card, EmptyState, Header, Icon, ResponsiveContainer, RouteSummary, Skeleton } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, Header, Icon, KitchenMapLink, ResponsiveContainer, RouteSummary, Skeleton } from '@/components/ui';
 import { Palette } from '@/constants/colors';
 import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
@@ -158,12 +158,7 @@ export default function OrderDetailsScreen() {
             <Badge label={status.label} variant={status.variant} size="sm" />
           </View>
           <Text style={[Typography.h3, { marginTop: 6 }]}>{kitchen?.name || 'Kitchen'}</Text>
-          {kitchen?.address ? (
-            <View style={styles.inline}>
-              <Icon name="map-pin" size={15} color={Palette.muted} />
-              <Text style={[Typography.secondary, { flex: 1 }]}>{kitchen.address}</Text>
-            </View>
-          ) : null}
+          <KitchenMapLink kitchen={kitchen} origin={coords} />
 
           <View style={styles.chips}>
             <Text style={styles.chip}>{kitchenProgress(assignment)}</Text>

@@ -99,6 +99,34 @@ export function ordersCountLabel(n) {
   return `${n} ${n === 1 ? 'order' : 'orders'}`;
 }
 
+/** Google Maps directions / search URL for a kitchen, usable in Pressable href and Linking.openURL. */
+export function kitchenDirectionsUrl(kitchen, origin = null) {
+  if (!kitchen || typeof kitchen !== 'object') return null;
+  const d = toPoint(kitchen.coordinates);
+  const o = toPoint(origin);
+  if (d) {
+    return o
+      ? `https://www.google.com/maps/dir/?api=1&origin=${o.latitude},${o.longitude}&destination=${d.latitude},${d.longitude}&travelmode=two-wheeler`
+      : `https://www.google.com/maps/search/?api=1&query=${d.latitude},${d.longitude}`;
+  }
+  const query = [kitchen.name, kitchen.address || kitchen.location].filter(Boolean).join(', ');
+  return query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : null;
+}
+
+/** Opens Google Maps / native Maps directions for a kitchen (coordinates preferred, text query fallback). */
+export async function openKitchenMap(kitchen, origin = null) {
+  const d = toPoint(kitchen?.coordinates);
+  if (d) return openDirections(d, origin);
+  const url = kitchenDirectionsUrl(kitchen, origin);
+  if (!url) return false;
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener');
+    return true;
+  }
+  await Linking.openURL(url).catch(() => {});
+  return true;
+}
+
 /** Opens Google Maps / native Maps directions to a real destination point. */
 export async function openDirections(destination, origin) {
   const d = toPoint(destination);

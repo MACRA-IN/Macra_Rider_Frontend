@@ -11,6 +11,7 @@ import {
   DeliveryMap,
   HeaderIconButton,
   Icon,
+  KitchenMapLink,
   ResponsiveContainer,
   RouteSummary,
   Skeleton,
@@ -206,10 +207,11 @@ export default function HomeScreen() {
   const coverage = useMemo(() => kitchenCoverage(areaKitchen), [areaKitchen]);
   const onTheRoad = ON_THE_ROAD.includes(String(active?.status || '').toLowerCase());
   const nextStop = onTheRoad ? (active?.orders || []).find((o) => !ORDER_STATE.delivered(o) && !ORDER_STATE.cancelled(o)) : null;
+  const routeKitchen = kitchen || (isOnline && areaKitchen?.isOpen !== false && areaKitchen?.status !== 'CLOSED' ? areaKitchen : null);
   const destination = nextStop
     ? { coordinates: toPoint(nextStop.customer?.coordinates), label: nextStop.customer?.name || 'Customer', kind: 'customer' }
-    : kitchen
-      ? { coordinates: toPoint(kitchen.coordinates), label: kitchen.name, kind: 'kitchen' }
+    : routeKitchen?.coordinates
+      ? { coordinates: toPoint(routeKitchen.coordinates), label: routeKitchen.name, kind: 'kitchen', kitchen: routeKitchen }
       : null;
   const route = useRoadRoute(coords, destination?.coordinates, { enabled: Boolean(destination?.coordinates) });
 
@@ -405,10 +407,12 @@ export default function HomeScreen() {
               <View style={styles.placeRow}>
                 <View style={[styles.placeDot, { backgroundColor: destination.kind === 'kitchen' ? Palette.action : Palette.ink }]} />
                 <View style={{ flex: 1 }}>
-                  <Text style={Typography.caption}>{destination.kind === 'kitchen' ? 'Assigned kitchen' : 'Next delivery'}</Text>
+                  <Text style={Typography.caption}>
+                    {destination.kind === 'kitchen' ? (active ? 'Assigned kitchen' : 'Active kitchen') : 'Next delivery'}
+                  </Text>
                   <Text style={Typography.label} numberOfLines={1}>
                     {destination.kind === 'kitchen'
-                      ? [kitchen?.name, kitchen?.address].filter(Boolean).join(' · ')
+                      ? [destination.kitchen?.name, destination.kitchen?.address].filter(Boolean).join(' · ')
                       : [nextStop?.customer?.name, nextStop?.orderNumber].filter(Boolean).join(' · ')}
                   </Text>
                 </View>
@@ -474,11 +478,7 @@ export default function HomeScreen() {
                   <Text style={Typography.cardTitle} numberOfLines={1}>
                     {areaKitchen.name || 'Macra Kitchen'}
                   </Text>
-                  {areaKitchen.address ? (
-                    <Text style={Typography.secondary} numberOfLines={2}>
-                      {areaKitchen.address}
-                    </Text>
-                  ) : null}
+                  <KitchenMapLink kitchen={areaKitchen} origin={coords} />
                 </View>
                 <Badge
                   label={areaKitchen.status === 'BUSY' ? 'Busy' : 'Open'}
@@ -518,11 +518,7 @@ export default function HomeScreen() {
                 <Text style={Typography.cardTitle} numberOfLines={1}>
                   {kitchen?.name || 'Kitchen'}
                 </Text>
-                {kitchen?.address ? (
-                  <Text style={Typography.secondary} numberOfLines={2}>
-                    {kitchen.address}
-                  </Text>
-                ) : null}
+                <KitchenMapLink kitchen={kitchen} origin={coords} />
               </View>
               <Badge label={status.label} variant={status.variant} size="sm" />
             </View>

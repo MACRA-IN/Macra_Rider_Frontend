@@ -8,6 +8,7 @@ export { EmptyState } from './EmptyState';
 export { BrandHeader, Header, HeaderIconButton } from './Header';
 export { Icon } from './Icon';
 export { Input } from './Input';
+export { KitchenMapLink } from './KitchenMapLink';
 export { LoadingIndicator } from './LoadingIndicator';
 export { OtpInput } from './OtpInput';
 export { ResponsiveContainer } from './ResponsiveContainer';
