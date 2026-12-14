@@ -26,9 +26,10 @@ export function DeliverySuccessView({
   const isBatchComplete = successCelebration?.isBatchComplete;
 
   const nextRemainingOrder = assignment?.orders?.find(
-    (o) => o.id !== deliveredOrder?.id && o.status !== 'delivered'
+    (o) => o.id !== deliveredOrder?.id && o.status !== 'delivered' && o.status !== 'cancelled'
   );
   const hasMoreOrders = !isBatchComplete && !!nextRemainingOrder;
+  const actedRef = useRef(false);
 
   // Animations
   const checkScale = useRef(new Animated.Value(0)).current;
@@ -39,6 +40,8 @@ export function DeliverySuccessView({
   const redirectProgress = useRef(new Animated.Value(0)).current;
 
   const handleAction = () => {
+    if (actedRef.current) return;
+    actedRef.current = true;
     if (onContinue) {
       onContinue();
     } else if (hasMoreOrders && nextRemainingOrder) {

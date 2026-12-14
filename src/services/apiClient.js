@@ -289,7 +289,7 @@ export const ApiClient = {
   // ── Deliveries & Pickup ─────────────────────────────────────────────────────
   deliveries: {
     getActive: () => request('/deliveries/active'),
-    getCompleted: () => request('/deliveries/completed'),
+    getCompleted: (options = {}) => request('/deliveries/completed', options),
 
     markArrivedAtKitchen: (assignmentId) =>
       request(`/deliveries/assignments/${assignmentId}/arrived-kitchen`, {

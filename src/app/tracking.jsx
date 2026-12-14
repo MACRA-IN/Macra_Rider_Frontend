@@ -23,6 +23,7 @@ import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useLocationStatus } from '@/hooks/useLocationStatus';
+import { clearApiCache } from '@/services/apiClient';
 import { callNumber, isCod, itemCount, openDirections, ORDER_STATE, paymentLine, rupees } from '@/services/display';
 import { NotificationService } from '@/services/notificationService';
 import { OrdersService } from '@/services/ordersService';
@@ -117,20 +118,28 @@ export default function TrackingScreen() {
 
   const onDelivered = (result) => {
     setSheetOpen(false);
+    clearApiCache();
     if (result.assignment) setAssignment(result.assignment);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('macra:rider-refresh'));
+    }
     NotificationService.notifyDeliveryHandover(order.orderNumber, order.customer?.name || 'Customer').catch(() => {});
     setSuccess({ deliveredOrder: result.order, isBatchComplete: result.isBatchComplete });
   };
 
   const afterSuccess = () => {
     const done = success?.isBatchComplete;
-    setSuccess(null);
-    if (done) {
-      router.replace('/orders');
+    const next = !done ? firstActive(assignment?.orders) : null;
+    if (!done && next) {
+      setSuccess(null);
+      setSelectedId(next.id);
       return;
     }
-    const next = firstActive(assignment?.orders);
-    if (next) setSelectedId(next.id);
+    clearApiCache();
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('macra:rider-refresh'));
+    }
+    router.replace('/');
   };
 
   if (loading && !assignment) {

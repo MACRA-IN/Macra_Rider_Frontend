@@ -9,11 +9,11 @@ export function useCompletedDeliveries() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ forceRefresh = false } = {}) => {
     setLoading(true);
     setError('');
     try {
-      const res = await ApiClient.deliveries.getCompleted();
+      const res = await ApiClient.deliveries.getCompleted({ forceRefresh });
       const list = Array.isArray(res) ? res : res?.items || [];
       setItems(list.map(completedCard));
     } catch (err) {
@@ -23,10 +23,22 @@ export function useCompletedDeliveries() {
     }
   }, []);
 
+  const refresh = useCallback(() => load({ forceRefresh: true }), [load]);
+
   useEffect(() => {
     load();
+    if (typeof window !== 'undefined') {
+      const onRefresh = () => {
+        load({ forceRefresh: true });
+      };
+      window.addEventListener('macra:rider-refresh', onRefresh);
+      return () => window.removeEventListener('macra:rider-refresh', onRefresh);
+    }
   }, [load]);
 
   const deliveredOrders = items.reduce((sum, item) => sum + item.ordersCount, 0);
-  return { items, loading, error, reload: load, refresh: load, deliveredOrders };
+  const todayOrders = items
+    .filter((item) => item.isToday)
+    .reduce((sum, item) => sum + item.ordersCount, 0);
+  return { items, loading, error, reload: refresh, refresh, deliveredOrders, todayOrders };
 }

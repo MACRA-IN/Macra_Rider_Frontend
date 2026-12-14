@@ -1,5 +1,5 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Linking,
   Platform,
@@ -27,6 +27,7 @@ import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useCompletedDeliveries } from '@/hooks/useCompletedDeliveries';
 import { OrdersService } from '@/services/ordersService';
+import { onRiderSocketReconnect, subscribeRiderSocket } from '@/services/socketClient';
 import { getOrderZone } from '@/services/zoneService';
 
 const TABS = [
@@ -73,29 +74,47 @@ export default function OrdersScreen() {
     }
   }, [params.tab]);
 
-  const loadData = async () => {
-    if (assignments.length === 0) {
-      setLoading(true);
-    }
+  const loadData = useCallback(async () => {
+    setLoading((prev) => (assignments.length === 0 ? true : prev));
     try {
       const data = await OrdersService.getAssignments();
       setAssignments(data);
     } finally {
       setLoading(false);
     }
-  };
+  }, [assignments.length]);
+
+  const refreshAll = useCallback(() => {
+    loadData();
+    completed.refresh?.();
+  }, [loadData, completed.refresh]);
 
   useEffect(() => {
     loadData();
+    const offs = [
+      subscribeRiderSocket('assignment:assigned', refreshAll),
+      subscribeRiderSocket('assignment:order_ready', refreshAll),
+      subscribeRiderSocket('assignment:updated', refreshAll),
+      subscribeRiderSocket('assignment:order_cancelled', refreshAll),
+      onRiderSocketReconnect(refreshAll),
+    ];
     if (typeof window !== 'undefined') {
-      const onRefresh = () => {
-        loadData();
-        completed.refresh?.();
+      window.addEventListener('macra:rider-refresh', refreshAll);
+      return () => {
+        offs.forEach((off) => off());
+        window.removeEventListener('macra:rider-refresh', refreshAll);
       };
-      window.addEventListener('macra:rider-refresh', onRefresh);
-      return () => window.removeEventListener('macra:rider-refresh', onRefresh);
     }
+    return () => offs.forEach((off) => off());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+      completed.refresh?.();
+    }, [loadData, completed.refresh])
+  );
 
   const handleAcceptAssignment = async (assignmentId) => {
     try {
@@ -179,7 +198,10 @@ export default function OrdersScreen() {
             return (
               <Pressable
                 key={tab.id}
-                onPress={() => setActiveTab(tab.id)}
+                onPress={() => {
+                  setActiveTab(tab.id);
+                  if (tab.id === 'completed') completed.refresh?.();
+                }}
                 style={[styles.tabButton, isSelected && styles.tabButtonActive]}>
                 <Text style={[styles.tabLabel, isSelected && styles.tabLabelActive]}>
                   {tab.label}
@@ -192,13 +214,13 @@ export default function OrdersScreen() {
           })}
         </View>
 
-        {loading ? (
+        {(activeTab === 'completed' ? completed.loading && completed.items.length === 0 : loading) ? (
           <RiderSkeleton variant="list" />
         ) : activeTab === 'completed' ? (
           /* Completed Orders List */
           <View style={styles.completedSection}>
             <Text style={styles.countExplainer}>
-              {completed.deliveredOrders} delivered orders · {completed.items.length} kitchen assignments
+              {completed.todayOrders} today · {completed.deliveredOrders} total delivered ({completed.items.length} {completed.items.length === 1 ? 'trip' : 'trips'})
             </Text>
             {completed.items.length === 0 && !completed.loading ? (
               <Text style={styles.countExplainer}>{completed.error || 'No completed deliveries yet.'}</Text>
@@ -207,13 +229,21 @@ export default function OrdersScreen() {
               <Card key={comp.id} variant="flat" padding="md" style={styles.completedCard}>
                 <View style={styles.completedTopRow}>
                   <Text style={styles.completedId}>{comp.id}</Text>
-                  <Badge label="DELIVERED" variant="completed" size="sm" />
+                  <Badge label={comp.isToday ? 'DELIVERED TODAY' : 'DELIVERED'} variant="completed" size="sm" />
                 </View>
                 <Text style={[styles.completedKitchen, Typography.bodyBold]}>{comp.kitchen}</Text>
                 <Text style={[styles.completedMeta, Typography.caption]}>
-                  {comp.ordersCount} orders · {comp.orderIds.join(', ')} · Completed {comp.completedAt}
+                  {comp.ordersCount} {comp.ordersCount === 1 ? 'order' : 'orders'} · {comp.orderIds.join(', ')}
+                  {comp.customerNames?.length ? ` · ${comp.customerNames.join(', ')}` : ''}
                 </Text>
-                <Text style={styles.completedEarnings}>+₹{comp.earnings} earned</Text>
+                <Text style={[styles.completedMeta, Typography.caption]}>
+                  Completed {comp.completedAt}
+                </Text>
+                {comp.earnings > 0 ? (
+                  <Text style={styles.completedEarnings}>+₹{comp.earnings} earned</Text>
+                ) : comp.paymentLabel ? (
+                  <Text style={styles.completedEarnings}>{comp.paymentLabel}</Text>
+                ) : null}
               </Card>
             ))}
           </View>

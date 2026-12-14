@@ -47,22 +47,89 @@ export function normalizeRider(rider) {
   };
 }
 
-function timeLabel(value) {
-  if (!value) return '';
+function istDateKey(value) {
+  if (!value) return null;
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date);
+}
+
+function completedTimestampInfo(value) {
+  if (!value) return { label: '', isToday: false };
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return { label: String(value), isToday: false };
+  const timeStr = date.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+  const key = istDateKey(date);
+  const now = new Date();
+  const todayKey = istDateKey(now);
+  const yesterdayKey = istDateKey(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+  if (key && key === todayKey) {
+    return { label: `Today, ${timeStr}`, isToday: true };
+  }
+  if (key && key === yesterdayKey) {
+    return { label: `Yesterday, ${timeStr}`, isToday: false };
+  }
+  const dateStr = date.toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+  });
+  return { label: `${dateStr}, ${timeStr}`, isToday: false };
+}
+
+function formatMoney(amount) {
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return '0';
+  return Number.isInteger(n) ? String(n) : n.toFixed(2);
 }
 
 /** Completed assignment (GET /deliveries/completed) -> history card. */
 export function completedCard(assignment) {
-  const orders = assignment.orders || [];
+  const orders = (assignment.orders || []).filter(
+    (o) => String(o?.status || '').toLowerCase() !== 'cancelled'
+  );
+  const completedSource =
+    assignment.completedAt ||
+    orders.find((o) => o?.deliveredAt)?.deliveredAt ||
+    assignment.updatedAt;
+  const { label: completedAt, isToday } = completedTimestampInfo(completedSource);
+  const customerNames = [
+    ...new Set(orders.map((o) => o?.customer?.name?.trim()).filter(Boolean)),
+  ];
+  let collectedAmount = 0;
+  let orderAmount = 0;
+  let isCodOrder = false;
+  for (const o of orders) {
+    const p = o?.payment || {};
+    if (String(p.method || '').toLowerCase() === 'cod') isCodOrder = true;
+    const total = Number(p.amount ?? p.amountToCollect ?? 0);
+    if (Number.isFinite(total)) orderAmount += total;
+    const paid = Number(p.collectedAmount ?? (p.collected ? total : 0));
+    if (Number.isFinite(paid)) collectedAmount += paid;
+  }
+  const earnings = Number(assignment.totalEarnings ?? 0) || 0;
+  let paymentLabel = '';
+  if (collectedAmount > 0) {
+    paymentLabel = `₹${formatMoney(collectedAmount)} ${isCodOrder ? 'collected in cash' : 'collected'}`;
+  } else if (orderAmount > 0) {
+    paymentLabel = `Order value ₹${formatMoney(orderAmount)}`;
+  }
   return {
     id: assignment.assignmentNumber || assignment.assignmentCode || assignment.id,
     kitchen: assignment.kitchen?.name || 'Kitchen',
     ordersCount: orders.length,
-    completedAt: timeLabel(assignment.completedAt || assignment.updatedAt),
-    orderIds: orders.map((o) => o.orderNumber || o.orderId),
-    earnings: assignment.totalEarnings ?? 0,
+    completedAt,
+    isToday,
+    orderIds: orders.map((o) => o.orderNumber || o.orderId).filter(Boolean),
+    customerNames,
+    earnings,
+    collectedAmount,
+    orderAmount,
+    paymentLabel,
   };
 }

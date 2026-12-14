@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -66,6 +66,13 @@ export default function ProfileScreen() {
     loadProfileStatus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadProfileStatus();
+      refreshCompleted?.();
+    }, [refreshCompleted])
+  );
 
   const handleToggleAvailability = async () => {
     if (savingAvailability) return;
@@ -254,7 +261,7 @@ export default function ProfileScreen() {
                 <Badge label="DELIVERED" variant="completed" size="sm" />
               </View>
               <Text style={styles.historyMeta}>
-                {asg.id} · {asg.ordersCount} orders · {asg.completedAt}
+                {asg.id} · {asg.ordersCount} {asg.ordersCount === 1 ? 'order' : 'orders'} · {asg.completedAt}
               </Text>
               <Text style={styles.historyOrderIds}>{asg.orderIds.join(' · ')}</Text>
             </Card>

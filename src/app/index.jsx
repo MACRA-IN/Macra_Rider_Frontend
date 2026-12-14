@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { LocationPermissionModal } from '@/components/LocationPermissionModal';
@@ -125,9 +125,24 @@ export default function HomeScreen() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     refreshAll();
     LocationService.checkPermissions().then((p) => !p.granted && setShowLocationModal(true));
-    return () => clearTimeout(toastTimer.current);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('macra:rider-refresh', refreshAll);
+    }
+    return () => {
+      clearTimeout(toastTimer.current);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('macra:rider-refresh', refreshAll);
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshAll();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+  );
 
   // Realtime: new assignments, kitchen ready, cancellations and delivery-area changes; 15 s fallback while online.
   useEffect(() => {
