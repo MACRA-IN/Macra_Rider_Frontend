@@ -42,7 +42,7 @@ import { NotificationService } from '@/services/notificationService';
 import { NotificationsService } from '@/services/notificationsService';
 import { OrdersService } from '@/services/ordersService';
 import { normalizeRider } from '@/services/riderProfile';
-import { toPoint, useRoadRoute } from '@/services/routeService';
+import { straightLineMeters, toPoint, useRoadRoute } from '@/services/routeService';
 import { onRiderSocketReconnect, subscribeRiderSocket } from '@/services/socketClient';
 import { formatRadius, getOrderZone, kitchenCoverage } from '@/services/zoneService';
 
@@ -165,13 +165,44 @@ export default function HomeScreen() {
 
   const active = useMemo(() => assignments.find(isActive) || null, [assignments]);
   const kitchen = active?.kitchen || null;
-  // With no active delivery, show the delivery area of the kitchen this rider worked with most recently.
+  const liveKitchens = useMemo(
+    () => (Array.isArray(liveStatus?.activeKitchens) ? liveStatus.activeKitchens : []),
+    [liveStatus]
+  );
+  // Show the kitchen covering the active delivery, or the nearest open/assigned kitchen in the rider's zone.
   const areaKitchen = useMemo(() => {
-    if (kitchen) return kitchen;
+    if (kitchen) {
+      const liveMatch = liveKitchens.find((k) => k?.id && k.id === kitchen.id);
+      return liveMatch ? { ...kitchen, ...liveMatch, coverage: liveMatch.coverage || kitchen.coverage } : kitchen;
+    }
+    const openPool = liveKitchens.filter((k) => k?.isOpen !== false && k?.status !== 'CLOSED');
+    const riderPoint = toPoint(coords);
+    if (openPool.length && riderPoint) {
+      const ranked = openPool
+        .map((k) => {
+          const kp = toPoint(k.coordinates);
+          const dist = kp ? straightLineMeters(riderPoint, kp) : null;
+          const radius = Number(k.coverage?.radiusMeters);
+          const inside = dist != null && Number.isFinite(radius) && dist <= radius;
+          return { k, dist, inside };
+        })
+        .sort((a, b) => {
+          if (a.inside !== b.inside) return a.inside ? -1 : 1;
+          if (a.dist != null && b.dist != null) return a.dist - b.dist;
+          return 0;
+        });
+      if (ranked[0]?.k) return ranked[0].k;
+    }
+    if (liveStatus?.activeKitchen) return liveStatus.activeKitchen;
+    if (openPool[0]) return openPool[0];
     const stamp = (a) => Date.parse(a?.updatedAt || a?.completedAt || a?.createdAt || '') || 0;
     const recent = [...assignments].sort((a, b) => stamp(b) - stamp(a)).find((a) => kitchenCoverage(a?.kitchen));
-    return recent?.kitchen || null;
-  }, [kitchen, assignments]);
+    if (recent?.kitchen) {
+      const liveMatch = liveKitchens.find((k) => k?.id && k.id === recent.kitchen.id);
+      return liveMatch ? { ...recent.kitchen, ...liveMatch } : recent.kitchen;
+    }
+    return null;
+  }, [kitchen, liveKitchens, liveStatus, coords, assignments]);
   const coverage = useMemo(() => kitchenCoverage(areaKitchen), [areaKitchen]);
   const onTheRoad = ON_THE_ROAD.includes(String(active?.status || '').toLowerCase());
   const nextStop = onTheRoad ? (active?.orders || []).find((o) => !ORDER_STATE.delivered(o) && !ORDER_STATE.cancelled(o)) : null;
@@ -409,23 +440,74 @@ export default function HomeScreen() {
           <Text style={Typography.h3} accessibilityRole="header">
             Active kitchen
           </Text>
-          {active ? <Text style={Typography.secondary}>{ordersCountLabel(activeOrders.length)}</Text> : null}
+          {active ? (
+            <Text style={Typography.secondary}>{ordersCountLabel(activeOrders.length)}</Text>
+          ) : liveKitchens.filter((k) => k?.isOpen !== false && k?.status !== 'CLOSED').length > 1 ? (
+            <Text style={Typography.secondary}>
+              {liveKitchens.filter((k) => k?.isOpen !== false && k?.status !== 'CLOSED').length} kitchens open
+            </Text>
+          ) : null}
         </View>
 
-        {loading && !active ? (
+        {loading && !active && !areaKitchen ? (
           <Card padding="md" style={styles.block}>
             <Skeleton width="60%" height={20} />
             <Skeleton width="80%" height={14} style={{ marginTop: 10 }} />
             <Skeleton width="100%" height={48} style={{ marginTop: 16 }} />
           </Card>
         ) : !active ? (
-          <Card padding="lg" style={[styles.block, styles.empty]}>
-            <Icon name={isOnline ? 'package' : 'power'} size={24} color={Palette.faint} />
-            <Text style={[Typography.label, { marginTop: 8 }]}>{isOnline ? 'No active kitchen' : 'You’re offline'}</Text>
-            <Text style={[Typography.secondary, { textAlign: 'center', marginTop: 4 }]}>
-              {isOnline ? 'New deliveries appear here automatically.' : 'Go online to start receiving deliveries.'}
-            </Text>
-          </Card>
+          !isOnline ? (
+            <Card padding="lg" style={[styles.block, styles.empty]}>
+              <Icon name="power" size={24} color={Palette.faint} />
+              <Text style={[Typography.label, { marginTop: 8 }]}>You’re offline</Text>
+              <Text style={[Typography.secondary, { textAlign: 'center', marginTop: 4 }]}>
+                Go online to start receiving deliveries.
+              </Text>
+            </Card>
+          ) : areaKitchen && areaKitchen.isOpen !== false && areaKitchen.status !== 'CLOSED' ? (
+            <Card padding="md" style={styles.block}>
+              <View style={styles.kitchenTop}>
+                <View style={styles.kitchenIcon}>
+                  <Icon name="store" size={20} color={Palette.actionPressed} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={Typography.cardTitle} numberOfLines={1}>
+                    {areaKitchen.name || 'Macra Kitchen'}
+                  </Text>
+                  {areaKitchen.address ? (
+                    <Text style={Typography.secondary} numberOfLines={2}>
+                      {areaKitchen.address}
+                    </Text>
+                  ) : null}
+                </View>
+                <Badge
+                  label={areaKitchen.status === 'BUSY' ? 'Busy' : 'Open'}
+                  variant={areaKitchen.status === 'BUSY' ? 'warning' : 'online'}
+                  size="sm"
+                />
+              </View>
+              <View style={styles.chips}>
+                {coverage ? <Text style={styles.chip}>{formatRadius(coverage.radiusMeters)} delivery area</Text> : null}
+                <Text style={styles.chip}>Waiting for delivery</Text>
+              </View>
+              <View style={styles.divider} />
+              <Text style={Typography.secondary}>
+                Kitchen is open and active. New deliveries appear here automatically.
+              </Text>
+            </Card>
+          ) : (
+            <Card padding="lg" style={[styles.block, styles.empty]}>
+              <Icon name="package" size={24} color={Palette.faint} />
+              <Text style={[Typography.label, { marginTop: 8 }]}>
+                {liveStatus ? 'No active kitchen' : 'Waiting for delivery'}
+              </Text>
+              <Text style={[Typography.secondary, { textAlign: 'center', marginTop: 4 }]}>
+                {liveStatus
+                  ? 'All kitchens in your zone are currently closed.'
+                  : 'New deliveries appear here automatically.'}
+              </Text>
+            </Card>
+          )
         ) : (
           <Card padding="md" style={styles.block}>
             <View style={styles.kitchenTop}>
