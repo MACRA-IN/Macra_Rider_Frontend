@@ -174,7 +174,7 @@ export default function OrdersScreen() {
         />
       }
       footer={
-        activeTab === 'assigned' && activeAssignment ? (
+        activeTab === 'assigned' && filteredAssignments.length === 1 && activeAssignment ? (
           <View style={[styles.footerContainer, { paddingBottom: bottomBarPadding }]}>
             <Button
               title={`Accept assignment · ${activeOrderCount} ${activeOrderCount === 1 ? 'order' : 'orders'}`}
@@ -247,101 +247,116 @@ export default function OrdersScreen() {
               </Card>
             ))}
           </View>
-        ) : activeTab === 'assigned' && activeAssignment ? (
-          /* Assigned Batched Kitchen Card */
-          <View>
-            <Text style={styles.countExplainer}>
-              {activeAssignment.orders?.length || 0} assigned orders · 1 kitchen assignment
-            </Text>
+        ) : activeTab === 'assigned' && filteredAssignments.length > 0 ? (
+          /* Assigned Kitchen Card(s) */
+          <View style={{ gap: Spacing.md }}>
+            {filteredAssignments.map((assignedItem) => {
+              const itemOrders = assignedItem.orders || [];
+              return (
+                <View key={assignedItem.id}>
+                  <Text style={styles.countExplainer}>
+                    {itemOrders.length} assigned {itemOrders.length === 1 ? 'order' : 'orders'} · {assignedItem.assignmentNumber}
+                  </Text>
 
-            <Card variant="highlighted" padding="lg" style={styles.assignmentCard}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.assignmentTag}>{activeAssignment.assignmentNumber}</Text>
-                <Badge label="Assigned" variant="assigned" size="sm" />
-              </View>
-
-              <Text style={[styles.kitchenName, Typography.h2]}>
-                {activeAssignment.kitchen.name}
-              </Text>
-              <Pressable
-                href={kitchenMapUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                accessibilityRole="link"
-                role="link"
-                onPress={handleOpenKitchenLocation}
-                hitSlop={8}
-                style={({ pressed }) => [
-                  styles.kitchenLocationPressable,
-                  pressed && styles.kitchenLocationPressed,
-                ]}
-                accessibilityLabel={`Open location of ${activeAssignment.kitchen.name} on map`}>
-                <Icon name="map-pin" size={14} color={Palette.primary} />
-                <Text style={styles.kitchenAddress}>
-                  {activeAssignment.kitchen.location}
-                </Text>
-                <Text style={styles.arrowIcon}>↗</Text>
-              </Pressable>
-
-              <View style={styles.assignmentDetailsBadgeRow}>
-                <Text style={styles.detailsBadge}>
-                  {activeOrderCount} {activeOrderCount === 1 ? 'order' : 'orders'} · {activeOrderCount} {activeOrderCount === 1 ? 'stop' : 'stops'}
-                </Text>
-                {activeAssignment.pickupDeadline ? (
-                  <Text style={styles.detailsBadge}>Pickup by {activeAssignment.pickupDeadline}</Text>
-                ) : null}
-              </View>
-
-              <View style={styles.divider} />
-
-              {/* Individual Orders Detail within this Assignment */}
-              <View style={styles.ordersListBlock}>
-                {activeAssignment.orders.map((ord) => {
-                  const zone = getOrderZone(ord, activeAssignment.kitchen);
-                  return (
-                    <View key={ord.id} style={styles.orderCardItem}>
-                      <View style={styles.orderTopRow}>
-                        <View style={styles.orderTopLeft}>
-                          <View style={styles.orderIdBadge}>
-                            <Text style={styles.orderIdText}>{ord.orderNumber}</Text>
-                          </View>
-                          <View style={styles.stopSeqBadge}>
-                            <Text style={styles.stopSeqText}>Stop {ord.stopSequence}</Text>
-                          </View>
-                        </View>
-                        <Badge label="Assigned" variant="assigned" size="sm" />
-                      </View>
-
-                      {zone?.label ? (
-                        <View
-                          style={[
-                            styles.orderZoneBadgeCompact,
-                            { borderColor: zone.outside ? Palette.redError : zoneColor(zone.zoneNumber) },
-                          ]}>
-                          <View style={[styles.zoneDot, { backgroundColor: zone.outside ? Palette.redError : zoneColor(zone.zoneNumber) }]} />
-                          <Text style={styles.orderZoneBadgeTextCompact}>{zone.label}</Text>
-                        </View>
-                      ) : null}
-
-                      <View style={styles.customerRow}>
-                        <View style={styles.customerAvatar}>
-                          <Text style={styles.customerAvatarText}>{ord.customer.initials}</Text>
-                        </View>
-                        <View style={styles.customerInfoCol}>
-                          <Text style={[styles.customerName, Typography.bodyBold]}>
-                            {ord.customer.name}
-                          </Text>
-                          <Text style={styles.orderMetaText}>
-                            {ord.items.length} items · {ord.payment?.status || (ord.payment?.amount != null ? `₹${ord.payment.amount}` : '')}
-                          </Text>
-                        </View>
-                      </View>
+                  <Card variant="highlighted" padding="lg" style={styles.assignmentCard}>
+                    <View style={styles.cardHeaderRow}>
+                      <Text style={styles.assignmentTag}>{assignedItem.assignmentNumber}</Text>
+                      <Badge label="Assigned" variant="assigned" size="sm" />
                     </View>
-                  );
-                })}
-              </View>
 
-            </Card>
+                    <Text style={[styles.kitchenName, Typography.h2]}>
+                      {assignedItem.kitchen.name}
+                    </Text>
+                    <Pressable
+                      href={kitchenMapUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      accessibilityRole="link"
+                      role="link"
+                      onPress={handleOpenKitchenLocation}
+                      hitSlop={8}
+                      style={({ pressed }) => [
+                        styles.kitchenLocationPressable,
+                        pressed && styles.kitchenLocationPressed,
+                      ]}
+                      accessibilityLabel={`Open location of ${assignedItem.kitchen.name} on map`}>
+                      <Icon name="map-pin" size={14} color={Palette.primary} />
+                      <Text style={styles.kitchenAddress}>
+                        {assignedItem.kitchen.location}
+                      </Text>
+                      <Text style={styles.arrowIcon}>↗</Text>
+                    </Pressable>
+
+                    <View style={styles.assignmentDetailsBadgeRow}>
+                      <Text style={styles.detailsBadge}>
+                        {itemOrders.length} {itemOrders.length === 1 ? 'order' : 'orders'} · {itemOrders.length} {itemOrders.length === 1 ? 'stop' : 'stops'}
+                      </Text>
+                      {assignedItem.pickupDeadline ? (
+                        <Text style={styles.detailsBadge}>Pickup by {assignedItem.pickupDeadline}</Text>
+                      ) : null}
+                    </View>
+
+                    <View style={styles.divider} />
+
+                    {/* Individual Orders Detail within this Assignment */}
+                    <View style={styles.ordersListBlock}>
+                      {itemOrders.map((ord) => {
+                        const zone = getOrderZone(ord, assignedItem.kitchen);
+                        return (
+                          <View key={ord.id} style={styles.orderCardItem}>
+                            <View style={styles.orderTopRow}>
+                              <View style={styles.orderTopLeft}>
+                                <View style={styles.orderIdBadge}>
+                                  <Text style={styles.orderIdText}>{ord.orderNumber}</Text>
+                                </View>
+                                <View style={styles.stopSeqBadge}>
+                                  <Text style={styles.stopSeqText}>Stop {ord.stopSequence}</Text>
+                                </View>
+                              </View>
+                              <Badge label="Assigned" variant="assigned" size="sm" />
+                            </View>
+
+                            {zone?.label ? (
+                              <View
+                                style={[
+                                  styles.orderZoneBadgeCompact,
+                                  { borderColor: zone.outside ? Palette.redError : zoneColor(zone.zoneNumber) },
+                                ]}>
+                                <View style={[styles.zoneDot, { backgroundColor: zone.outside ? Palette.redError : zoneColor(zone.zoneNumber) }]} />
+                                <Text style={styles.orderZoneBadgeTextCompact}>{zone.label}</Text>
+                              </View>
+                            ) : null}
+
+                            <View style={styles.customerRow}>
+                              <View style={styles.customerAvatar}>
+                                <Text style={styles.customerAvatarText}>{ord.customer.initials}</Text>
+                              </View>
+                              <View style={styles.customerInfoCol}>
+                                <Text style={[styles.customerName, Typography.bodyBold]}>
+                                  {ord.customer.name}
+                                </Text>
+                                <Text style={styles.orderMetaText}>
+                                  {ord.items.length} items · {ord.payment?.status || (ord.payment?.amount != null ? `₹${ord.payment.amount}` : '')}
+                                </Text>
+                              </View>
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                    {filteredAssignments.length > 1 ? (
+                      <Button
+                        title={`Accept assignment · ${itemOrders.length} ${itemOrders.length === 1 ? 'order' : 'orders'}`}
+                        onPress={() => handleAcceptAssignment(assignedItem.id)}
+                        size="md"
+                        fullWidth
+                        style={{ marginTop: Spacing.md }}
+                      />
+                    ) : null}
+                  </Card>
+                </View>
+              );
+            })}
           </View>
         ) : (activeTab === 'accepted' || activeTab === 'ongoing') && filteredAssignments.length > 0 ? (
           <View style={styles.completedSection}>
