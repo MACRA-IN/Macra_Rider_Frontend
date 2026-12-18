@@ -179,7 +179,9 @@ export default function HomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOnline]);
 
-  const active = useMemo(() => assignments.find(isActive) || null, [assignments]);
+  const activeAssignments = useMemo(() => assignments.filter(isActive), [assignments]);
+  const active = activeAssignments[0] || null;
+  const otherActive = activeAssignments.slice(1);
   const kitchen = active?.kitchen || null;
   const liveKitchens = useMemo(
     () => (Array.isArray(liveStatus?.activeKitchens) ? liveStatus.activeKitchens : []),
@@ -524,6 +526,7 @@ export default function HomeScreen() {
             </Card>
           )
         ) : (
+          <>
           <Card padding="md" style={styles.block}>
             <View style={styles.kitchenTop}>
               <View style={styles.kitchenIcon}>
@@ -586,6 +589,39 @@ export default function HomeScreen() {
               {onTheRoad ? 'Deliver the picked-up orders in stop order.' : 'Collect ready orders from the kitchen counter before heading out.'}
             </Text>
           </Card>
+          {otherActive.length > 0 ? (
+            <View style={{ marginTop: Spacing.sm, gap: Spacing.xs }}>
+              <Text style={Typography.label}>Additional assigned deliveries ({otherActive.length})</Text>
+              {otherActive.map((item) => {
+                const st = assignmentStatus(item);
+                const itemOrders = (item.orders || []).filter((o) => !ORDER_STATE.cancelled(o));
+                return (
+                  <Card key={item.id} padding="md" style={styles.block}>
+                    <View style={styles.kitchenTop}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={Typography.cardTitle} numberOfLines={1}>
+                          {item.kitchen?.name || 'Kitchen'}
+                        </Text>
+                        <Text style={Typography.caption}>
+                          {itemOrders.map((o) => o.orderNumber).join(', ') || ordersCountLabel(itemOrders.length)}
+                        </Text>
+                      </View>
+                      <Badge label={st.label} variant={st.variant} size="sm" />
+                    </View>
+                    <Button
+                      title="Open order"
+                      variant="outline"
+                      size="sm"
+                      fullWidth
+                      style={{ marginTop: Spacing.sm }}
+                      onPress={() => router.push({ pathname: '/order-details', params: { assignmentId: item.id } })}
+                    />
+                  </Card>
+                );
+              })}
+            </View>
+          ) : null}
+          </>
         )}
       </View>
     </ResponsiveContainer>

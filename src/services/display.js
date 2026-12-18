@@ -73,7 +73,9 @@ export const ORDER_STATE = {
 export function kitchenProgress(assignment) {
   const orders = (assignment?.orders || []).filter((o) => !ORDER_STATE.cancelled(o));
   if (!orders.length) return 'No active orders';
-  const ready = orders.filter(ORDER_STATE.ready).length;
+  const pickedUp = orders.filter(ORDER_STATE.pickedUp).length;
+  if (pickedUp === orders.length) return orders.length === 1 ? 'Picked up' : 'All orders picked up';
+  const ready = orders.filter((o) => ORDER_STATE.ready(o) || ORDER_STATE.pickedUp(o)).length;
   if (ready === orders.length) return orders.length === 1 ? 'Order ready' : 'All orders ready';
   if (ready > 0) return `${ready} of ${orders.length} ready`;
   return 'Kitchen preparing';
