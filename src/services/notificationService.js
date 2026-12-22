@@ -54,10 +54,8 @@ function unlockRiderWebAudio() {
 function playRiderAlertChime() {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return;
   try {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    if (!webAudioCtx) webAudioCtx = new Ctx();
-    if (webAudioCtx.state === 'suspended') webAudioCtx.resume().catch(() => {});
+    // Only play after a user gesture has created and resumed AudioContext.
+    if (!webAudioCtx || webAudioCtx.state !== 'running') return;
     const now = webAudioCtx.currentTime;
     [[880, 0, 0.14], [1174.66, 0.16, 0.24]].forEach(([freq, offset, dur]) => {
       const osc = webAudioCtx.createOscillator();
@@ -82,7 +80,8 @@ export const NotificationService = {
     try {
       // 1. Android Notification Channel (Required for Android 8.0+)
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
-        window.addEventListener('pointerdown', unlockRiderWebAudio, { once: true });
+        window.addEventListener('click', unlockRiderWebAudio, { once: true });
+        window.addEventListener('touchend', unlockRiderWebAudio, { once: true });
         window.addEventListener('keydown', unlockRiderWebAudio, { once: true });
       }
       if (Platform.OS === 'android') {

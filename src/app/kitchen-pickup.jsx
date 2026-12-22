@@ -42,6 +42,7 @@ export default function KitchenPickupScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const busy = useRef(false);
+  const togglingRef = useRef(new Set());
 
   const location = useLocationStatus();
   const { coords } = location;
@@ -124,15 +125,32 @@ export default function KitchenPickupScreen() {
 
   const toggleOrder = (order) => {
     if (!ORDER_STATE.ready(order)) return;
+    if (!togglingRef.current) togglingRef.current = new Set();
+    if (togglingRef.current.has(order.id)) return;
+    togglingRef.current.add(order.id);
     setError('');
+    const previousChecked = Boolean(order.bagChecked);
     setAssignment((prev) => ({
       ...prev,
-      orders: prev.orders.map((o) => (o.id === order.id ? { ...o, bagChecked: !o.bagChecked } : o)),
+      orders: prev.orders.map((o) => (o.id === order.id ? { ...o, bagChecked: !previousChecked } : o)),
     }));
-    OrdersService.toggleOrderBagCheck(assignment.id, order.id).catch((err) => {
-      setError(err?.message || 'Could not select this order. Try again.');
-      load();
-    });
+    OrdersService.toggleOrderBagCheck(assignment.id, order.id)
+      .catch((err) => {
+        // Immediately revert optimistic state so checkbox never looks out of sync.
+        setAssignment((prev) => ({
+          ...prev,
+          orders: prev.orders.map((o) => (o.id === order.id ? { ...o, bagChecked: previousChecked } : o)),
+        }));
+        setError(
+          err?.status === 409
+            ? 'This order is no longer ready for bag-check. Refreshing latest status…'
+            : err?.message || 'Could not select this order. Try again.'
+        );
+        load();
+      })
+      .finally(() => {
+        togglingRef.current.delete(order.id);
+      });
   };
 
   const confirmPickup = async () => {
@@ -317,6 +335,7 @@ export default function KitchenPickupScreen() {
               ) : ready ? (
                 <Checkbox
                   checked={Boolean(o.bagChecked)}
+                  disabled={submitting}
                   onChange={() => toggleOrder(o)}
                   label="Collected this bag"
                   style={{ marginTop: 6 }}
