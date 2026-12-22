@@ -198,9 +198,9 @@ export default function OtpScreen() {
           <Text style={styles.securityLabel}>Secure access for Macra delivery partners</Text>
           <Pressable
             accessibilityRole="link"
-            onPress={() => Linking.openURL('mailto:support@macrafood.in?subject=Macra%20Raider%20Access%20Support').catch(() => {})}
+            onPress={() => Linking.openURL('mailto:support@macra.in?subject=Macra%20Raider%20Access%20Support').catch(() => {})}
           >
-            <Text style={styles.supportLink}>Contact Macra: support@macrafood.in</Text>
+            <Text style={styles.supportLink}>Contact Macra: support@macra.in</Text>
           </Pressable>
         </View>
       </View>
