@@ -116,13 +116,22 @@ export default function OrdersScreen() {
     }, [loadData, completed.refresh])
   );
 
+  const acceptingRef = React.useRef(false);
+  const [acceptingId, setAcceptingId] = React.useState(null);
+
   const handleAcceptAssignment = async (assignmentId) => {
+    if (acceptingRef.current) return;
+    acceptingRef.current = true;
+    setAcceptingId(assignmentId);
     try {
       await OrdersService.acceptAssignment(assignmentId);
     } catch (err) {
       alert(err?.message || 'Could not accept this assignment. Try again.');
       loadData();
       return;
+    } finally {
+      acceptingRef.current = false;
+      setAcceptingId(null);
     }
     router.push({
       pathname: '/order-details',
@@ -141,7 +150,7 @@ export default function OrdersScreen() {
     ? `https://www.google.com/maps/search/?api=1&query=${activeAssignment.kitchen.coordinates.latitude},${activeAssignment.kitchen.coordinates.longitude}`
     : activeAssignment?.kitchen
       ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-          `${activeAssignment.kitchen.name || 'Macra Ameerpet'}, ${activeAssignment.kitchen.address || activeAssignment.kitchen.location || 'Near AAA Mall Ameerpet'}`
+          [activeAssignment.kitchen.name || 'Kitchen', activeAssignment.kitchen.address || activeAssignment.kitchen.location].filter(Boolean).join(', ')
         )}`
       : '#';
 

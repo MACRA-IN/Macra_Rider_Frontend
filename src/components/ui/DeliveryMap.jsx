@@ -46,20 +46,24 @@ export function DeliveryMap({
   const [expanded, setExpanded] = useState(false);
   return (
     <>
-      <MapSurface
-        rider={rider}
-        kitchen={kitchen}
-        customer={customer}
-        coverage={coverage}
-        route={route}
-        height={height}
-        statusLabel={statusLabel}
-        statusTone={statusTone}
-        fitTo={fitTo}
-        onExpand={expandable ? () => setExpanded(true) : null}
-        style={style}
-        title={title}
-      />
+      {!expanded ? (
+        <MapSurface
+          rider={rider}
+          kitchen={kitchen}
+          customer={customer}
+          coverage={coverage}
+          route={route}
+          height={height}
+          statusLabel={statusLabel}
+          statusTone={statusTone}
+          fitTo={fitTo}
+          onExpand={expandable ? () => setExpanded(true) : null}
+          style={style}
+          title={title}
+        />
+      ) : (
+        <View style={[{ height, borderRadius: 16, backgroundColor: Palette.surface || '#F3F4F6' }, style]} />
+      )}
       {expandable ? (
         <Modal visible={expanded} animationType="slide" onRequestClose={() => setExpanded(false)}>
           <SafeAreaView style={styles.modalRoot} edges={['top', 'bottom']}>
@@ -106,9 +110,13 @@ function MapSurface({ rider, kitchen, customer, coverage, route, height, statusL
   const kitchenPt = toPoint(kitchen?.coordinates);
   const customerPt = toPoint(customer?.coordinates);
   // The page is built once, centred on the first point we learn; later changes arrive as messages.
-  const [initial, setInitial] = useState(null);
   const firstPoint = kitchenPt || riderPt || customerPt;
-  if (!initial && firstPoint) setInitial(firstPoint);
+  const [initial, setInitial] = useState(() => firstPoint);
+  useEffect(() => {
+    if (!initial && firstPoint) {
+      setInitial(firstPoint);
+    }
+  }, [initial, firstPoint]);
 
   // Everything the page needs, as plain data. Sent whenever it changes; the page diffs it.
   const state = useMemo(

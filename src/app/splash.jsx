@@ -45,7 +45,7 @@ export default function SplashScreen() {
     ]).start();
 
     // 2. Idle floating motion for scooter
-    Animated.loop(
+    const floatLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(floatAnim, {
           toValue: -4,
@@ -58,7 +58,11 @@ export default function SplashScreen() {
           useNativeDriver: useNative,
         }),
       ])
-    ).start();
+    );
+    floatLoop.start();
+    return () => {
+      floatLoop.stop();
+    };
   }, []);
 
   const handleContinue = () => {

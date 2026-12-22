@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
+  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -117,16 +118,19 @@ export default function LoginScreen() {
 
         {/* Guidance and Support Cards from Figma */}
         <Card variant="flat" padding="md" style={styles.guidanceCard}>
-          <Text style={styles.guidanceHeading}>Only registered Riders can sign in.</Text>
+          <Text style={styles.guidanceHeading}>Unable to access your account?</Text>
           <Text style={styles.guidanceText}>
-            New to Macra? Your kitchen lead can help set up your account.
+            This application is exclusively available to authorized Macra team members. Please contact the Macra team for assistance with account access.
           </Text>
         </Card>
 
         <View style={styles.supportRow}>
-          <Text style={styles.securityLabel}>🔒 Secure access for Macra delivery partners</Text>
-          <Pressable onPress={() => alert('Rider Support: Call 080 4123 8920')}>
-            <Text style={styles.supportLink}>Need help? Contact Rider support</Text>
+          <Text style={styles.securityLabel}>Secure access for Macra delivery partners</Text>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => Linking.openURL('mailto:support@macrafood.in?subject=Macra%20Raider%20Access%20Support').catch(() => {})}
+          >
+            <Text style={styles.supportLink}>Contact Macra: support@macrafood.in</Text>
           </Pressable>
         </View>
       </View>

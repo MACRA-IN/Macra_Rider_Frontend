@@ -199,8 +199,8 @@ export default function ProfileScreen() {
         {/* Rider Details Section from Figma */}
         <View style={styles.sectionHeaderRow}>
           <Text style={[styles.sectionTitle, Typography.h3]}>Rider details</Text>
-          <Pressable onPress={() => alert('Edit profile is managed by your Hub Lead.')}>
-            <Text style={styles.editAction}>Edit</Text>
+          <Pressable onPress={() => Linking.openURL('mailto:support@macrafood.in?subject=Macra%20Raider%20Profile%20Update').catch(() => {})}>
+            <Text style={styles.editAction}>Contact Support</Text>
           </Pressable>
         </View>
 
@@ -271,11 +271,11 @@ export default function ProfileScreen() {
         {/* Support & Logout Section */}
         <Card variant="flat" padding="md" style={styles.supportCard}>
           <Pressable
-            onPress={() => alert('Macra Support Hotline: Calling 080 4123 8920...')}
+            onPress={() => Linking.openURL('mailto:support@macrafood.in?subject=Macra%20Raider%20Support').catch(() => {})}
             style={styles.supportRow}>
             <View>
               <Text style={[styles.supportTitle, Typography.bodyBold]}>Rider support</Text>
-              <Text style={styles.supportSub}>Help with orders, your shift or account</Text>
+              <Text style={styles.supportSub}>Contact Macra: support@macrafood.in</Text>
             </View>
             <Icon name="chevron-right" size={16} color={Palette.muted} />
           </Pressable>

@@ -13,11 +13,28 @@ const getBaseUrl = () => {
 
 export const API_BASE_URL = getBaseUrl();
 
+import { getSecureItem, setSecureItem, deleteSecureItem } from './tokenStorage';
+
 const TOKEN_KEY = 'macra_rider_token';
 const REFRESH_TOKEN_KEY = 'macra_rider_refresh_token';
 let authToken = null;
 let refreshTokenValue = null;
 let refreshPromise = null;
+let nativeHydrated = false;
+
+export const hydrateAuthTokens = async () => {
+  if (nativeHydrated) return { authToken, refreshToken: refreshTokenValue };
+  try {
+    const [storedAccess, storedRefresh] = await Promise.all([
+      getSecureItem(TOKEN_KEY),
+      getSecureItem(REFRESH_TOKEN_KEY),
+    ]);
+    if (storedAccess && !authToken) authToken = storedAccess;
+    if (storedRefresh && !refreshTokenValue) refreshTokenValue = storedRefresh;
+  } catch {}
+  nativeHydrated = true;
+  return { authToken, refreshToken: refreshTokenValue };
+};
 
 const getWebStorage = () => {
   if (typeof window === 'undefined') return null;
@@ -43,12 +60,10 @@ const getWebStorage = () => {
 
 export const setAuthToken = (token) => {
   authToken = token || null;
-  const storage = getWebStorage();
-  if (storage) {
-    try {
-      if (token) storage.setItem(TOKEN_KEY, token);
-      else storage.removeItem(TOKEN_KEY);
-    } catch {}
+  if (token) {
+    setSecureItem(TOKEN_KEY, token).catch(() => {});
+  } else {
+    deleteSecureItem(TOKEN_KEY).catch(() => {});
   }
 };
 
@@ -66,12 +81,10 @@ export const getAuthToken = () => {
 
 export const setRefreshToken = (token) => {
   refreshTokenValue = token || null;
-  const storage = getWebStorage();
-  if (storage) {
-    try {
-      if (token) storage.setItem(REFRESH_TOKEN_KEY, token);
-      else storage.removeItem(REFRESH_TOKEN_KEY);
-    } catch {}
+  if (token) {
+    setSecureItem(REFRESH_TOKEN_KEY, token).catch(() => {});
+  } else {
+    deleteSecureItem(REFRESH_TOKEN_KEY).catch(() => {});
   }
 };
 
@@ -92,11 +105,14 @@ export async function tryRefreshAccessToken() {
   if (!currentRefresh) return false;
   if (refreshPromise) return refreshPromise;
   refreshPromise = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
     try {
       const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: currentRefresh }),
+        signal: controller.signal,
       });
       const json = await response.json().catch(() => ({}));
       const tokens = json?.data || json;
@@ -111,6 +127,7 @@ export async function tryRefreshAccessToken() {
     } catch {
       return false;
     } finally {
+      clearTimeout(timer);
       refreshPromise = null;
     }
   })();
@@ -182,8 +199,8 @@ async function request(endpoint, options = {}) {
 
     if (method === 'GET') {
       getCache.set(cacheKey, { data: json.data, timestamp: Date.now() });
-    } else {
-      // Clear cache on write operations to keep state consistent
+    } else if (!options.skipCacheClear) {
+      // Clear cache on write operations to keep state consistent (GPS pings pass skipCacheClear: true)
       getCache.clear();
     }
 
@@ -338,6 +355,7 @@ export const ApiClient = {
       return request('/tracking/location', {
         method: 'POST',
         body: JSON.stringify(coords),
+        skipCacheClear: true,
       });
     },
     getLatestLocation: (raiderId) => request(`/tracking/raiders/${raiderId}/latest`),

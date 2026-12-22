@@ -277,21 +277,21 @@ export const LocationService = {
    */
   async _startNativeTracking() {
     try {
-      // 1. Immediate High Accuracy position
+      // 1. Immediate position fix (battery-friendly High accuracy instead of BestForNavigation)
       const initial = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.BestForNavigation,
+        accuracy: Location.Accuracy.High,
       }).catch(() => null);
 
       if (initial) {
         await this._handleNewPosition(initial, false);
       }
 
-      // 2. Real-time watch position
+      // 2. Real-time watch position tuned for 2-4GB RAM Android & battery efficiency
       nativeWatchSubscription = await Location.watchPositionAsync(
         {
-          accuracy: Location.Accuracy.BestForNavigation,
-          timeInterval: 2000,
-          distanceInterval: 1, // update every 1 meter
+          accuracy: Location.Accuracy.High,
+          timeInterval: 8000,
+          distanceInterval: 10,
         },
         (loc) => {
           this._handleNewPosition(loc, false);
@@ -302,13 +302,13 @@ export const LocationService = {
       const isTaskRegistered = await TaskManager.isTaskRegisteredAsync(BACKGROUND_LOCATION_TASK);
       if (!isTaskRegistered) {
         await Location.startLocationUpdatesAsync(BACKGROUND_LOCATION_TASK, {
-          accuracy: Location.Accuracy.BestForNavigation,
-          timeInterval: 4000,
-          distanceInterval: 3,
+          accuracy: Location.Accuracy.Balanced,
+          timeInterval: 12000,
+          distanceInterval: 15,
           showsBackgroundLocationIndicator: true,
           foregroundService: {
             notificationTitle: 'Macra Rider GPS Live',
-            notificationBody: 'Real-time precise location tracking for active shift.',
+            notificationBody: 'Location tracking active during shift.',
             notificationColor: '#FF2B85',
           },
         }).catch((e) => console.warn('Background location start notice:', e));
@@ -924,6 +924,16 @@ export const LocationService = {
     if (syncHeartbeatTimer) {
       clearInterval(syncHeartbeatTimer);
       syncHeartbeatTimer = null;
+    }
+    if (Platform.OS !== 'web' && TaskManager?.isTaskRegisteredAsync) {
+      TaskManager.isTaskRegisteredAsync(BACKGROUND_LOCATION_TASK)
+        .then((registered) => {
+          if (registered) {
+            return Location.stopLocationUpdatesAsync(BACKGROUND_LOCATION_TASK).catch(() => {});
+          }
+          return null;
+        })
+        .catch(() => {});
     }
     isTrackingActive = false;
   },

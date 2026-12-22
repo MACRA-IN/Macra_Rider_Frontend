@@ -1,6 +1,14 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
-import { ApiClient, setAuthToken, setRefreshToken, getAuthToken, getRefreshToken } from '@/services/apiClient';
+import {
+  ApiClient,
+  hydrateAuthTokens,
+  setAuthToken,
+  setRefreshToken,
+  getAuthToken,
+  getRefreshToken,
+} from '@/services/apiClient';
+import { getSecureItem, setSecureItem, deleteSecureItem } from '@/services/tokenStorage';
 import { OrdersService } from '@/services/ordersService';
 import { LocationService } from '@/services/locationService';
 import { disconnectRiderSocket } from '@/services/socketClient';
@@ -37,42 +45,57 @@ export function AuthProvider({ children }) {
   const [hasSeenSplash, setHasSeenSplash] = useState(!!initial?.hasSeenSplash);
 
   const saveSession = (authData) => {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      try {
-        if (authData) {
-          window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(authData));
-        } else {
-          window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
-        }
-      } catch (e) {}
+    if (authData) {
+      setSecureItem(SESSION_STORAGE_KEY, JSON.stringify(authData)).catch(() => {});
+    } else {
+      deleteSecureItem(SESSION_STORAGE_KEY).catch(() => {});
     }
   };
 
-  // Rehydrate from localStorage on client mount (for static web exports) and refresh rider profile.
+  // Rehydrate from SecureStore (native Android/iOS) or sessionStorage (web), then refresh rider profile.
   useEffect(() => {
-    const restored = getInitialSession();
-    if (restored) {
-      setIsAuthenticated(true);
-      if (restored.rider) setRider(restored.rider);
-      if (restored.phoneNumber) setPhoneNumber(restored.phoneNumber);
-      if (restored.countryCode) setCountryCode(restored.countryCode);
-      if (restored.hasSeenSplash) setHasSeenSplash(true);
-    }
-    setIsHydrated(true);
+    let cancelled = false;
+    (async () => {
+      await hydrateAuthTokens();
+      let restored = getInitialSession();
+      if (!restored) {
+        try {
+          const raw = await getSecureItem(SESSION_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed?.isAuthenticated && (getAuthToken() || getRefreshToken())) {
+              restored = parsed;
+            }
+          }
+        } catch {}
+      }
+      if (cancelled) return;
+      if (restored) {
+        setIsAuthenticated(true);
+        if (restored.rider) setRider(restored.rider);
+        if (restored.phoneNumber) setPhoneNumber(restored.phoneNumber);
+        if (restored.countryCode) setCountryCode(restored.countryCode);
+        if (restored.hasSeenSplash) setHasSeenSplash(true);
+      }
+      setIsHydrated(true);
 
-    const active = restored || initial;
-    if (!active?.isAuthenticated) return;
-    ApiClient.raiders
-      .getMe()
-      .then((me) => {
-        if (me) {
-          setRider(me);
-          saveSession({ ...active, rider: me });
-        }
-      })
-      .catch((err) => {
-        if (err?.status === 401) logout();
-      });
+      const active = restored || initial;
+      if (!active?.isAuthenticated) return;
+      ApiClient.raiders
+        .getMe()
+        .then((me) => {
+          if (me && !cancelled) {
+            setRider(me);
+            saveSession({ ...active, rider: me });
+          }
+        })
+        .catch((err) => {
+          if (err?.status === 401 && !cancelled) logout();
+        });
+    })();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -162,7 +185,9 @@ export function AuthProvider({ children }) {
     saveSession(null);
     if (typeof window !== 'undefined' && window.sessionStorage) {
       try {
-        window.sessionStorage.clear();
+        window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        window.sessionStorage.removeItem('macra_rider_token');
+        window.sessionStorage.removeItem('macra_rider_refresh_token');
       } catch (e) {}
     }
   }

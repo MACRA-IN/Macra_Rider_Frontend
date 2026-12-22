@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -46,23 +47,29 @@ export default function OtpScreen() {
     setOtpValue(val);
   };
 
+  const verifyingRef = useRef(false);
+
   const handleVerify = async (codeToVerify) => {
-    if (loading) return;
+    if (loading || verifyingRef.current) return;
     const finalCode = (codeToVerify || otpValue).trim();
     if (finalCode.length < OTP_LENGTH) {
       setError(`Please enter all ${OTP_LENGTH} digits of your OTP`);
       return;
     }
 
+    verifyingRef.current = true;
     setLoading(true);
     setError('');
-    const res = await verifyOtp(finalCode);
-    setLoading(false);
-
-    if (res.success) {
-      router.replace('/');
-    } else {
-      setError(res.error || 'That code doesn’t match. Check the SMS and try again.');
+    try {
+      const res = await verifyOtp(finalCode);
+      if (res.success) {
+        router.replace('/');
+      } else {
+        setError(res.error || 'That code doesn’t match. Check the SMS and try again.');
+      }
+    } finally {
+      verifyingRef.current = false;
+      setLoading(false);
     }
   };
 
@@ -72,11 +79,15 @@ export default function OtpScreen() {
   };
 
   const handleResend = async () => {
-    if (resendCountdown > 0) return;
-    setResendCountdown(30);
+    if (resendCountdown > 0 || loading) return;
     setError('');
-    setOtpValue('');
-    await sendOtp(phoneNumber, countryCode);
+    const res = await sendOtp(phoneNumber, countryCode);
+    if (res?.success) {
+      setResendCountdown(30);
+      setOtpValue('');
+    } else {
+      setError(res?.error || 'Could not resend OTP. Check your connection and try again.');
+    }
   };
 
   const formattedMobile = `${countryCode} ${phoneNumber.slice(0, 5)} ${phoneNumber.slice(5)}`;
@@ -184,9 +195,12 @@ export default function OtpScreen() {
         </Card>
 
         <View style={styles.supportRow}>
-          <Text style={styles.securityLabel}>🔒 Secure access for Macra delivery partners</Text>
-          <Pressable onPress={() => alert('Rider Support: Call 080 4123 8920')}>
-            <Text style={styles.supportLink}>Need help? Contact Rider support</Text>
+          <Text style={styles.securityLabel}>Secure access for Macra delivery partners</Text>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => Linking.openURL('mailto:support@macrafood.in?subject=Macra%20Raider%20Access%20Support').catch(() => {})}
+          >
+            <Text style={styles.supportLink}>Contact Macra: support@macrafood.in</Text>
           </Pressable>
         </View>
       </View>

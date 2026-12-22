@@ -66,6 +66,7 @@ export function ensureRiderSocket() {
     'assignment:picked_up',
     'assignment:order_cancelled',
     'chat:message',
+    'kitchen:coverage-updated',
   ]) {
     socket.on(eventName, (payload) => dispatchToSubscribers(eventName, payload));
   }
