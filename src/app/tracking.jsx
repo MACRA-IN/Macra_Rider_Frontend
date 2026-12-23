@@ -23,6 +23,7 @@ import { Radius } from '@/constants/radius';
 import { Spacing } from '@/constants/spacing';
 import { Typography } from '@/constants/typography';
 import { useLocationStatus } from '@/hooks/useLocationStatus';
+import { useWakeLock } from '@/hooks/useWakeLock';
 import { clearApiCache } from '@/services/apiClient';
 import { callNumber, isCod, itemCount, openDirections, ORDER_STATE, paymentLine, rupees } from '@/services/display';
 import { NotificationService } from '@/services/notificationService';
@@ -53,6 +54,7 @@ export default function TrackingScreen() {
   const [sheetKey, setSheetKey] = useState(0);
   const [arriving, setArriving] = useState(false);
   const [success, setSuccess] = useState(null);
+  useWakeLock(Boolean(assignment));
 
   const location = useLocationStatus();
   const { coords } = location;
@@ -188,8 +190,18 @@ export default function TrackingScreen() {
         />
       }>
       <View style={styles.content}>
+        {Platform.OS === 'web' && !delivered ? (
+          <View style={styles.webTrackingNotice}>
+            <Icon name="info" size={14} color={Palette.warning} />
+            <Text style={styles.webTrackingNoticeText}>Keep this app open for live tracking</Text>
+          </View>
+        ) : null}
         {liveOrders.length > 1 ? (
-          <View style={styles.stopTabs} accessibilityRole="tablist">
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.stopTabs}
+            accessibilityRole="tablist">
             {liveOrders.map((o) => {
               const selected = o.id === order.id;
               const done = ORDER_STATE.delivered(o);
@@ -200,7 +212,7 @@ export default function TrackingScreen() {
                   accessibilityRole="tab"
                   accessibilityState={{ selected }}
                   accessibilityLabel={`Stop ${o.stopSequence}, ${o.customer?.name || 'customer'}${done ? ', delivered' : ''}`}
-                  style={[styles.stopTab, selected && styles.stopTabOn]}>
+                  style={[styles.stopTab, { minWidth: 112, minHeight: 44 }, selected && styles.stopTabOn]}>
                   <Text style={[styles.stopTabTitle, selected && { color: Palette.actionPressed }]}>Stop {o.stopSequence}</Text>
                   <Text style={Typography.caption} numberOfLines={1}>
                     {done ? 'Delivered' : o.customer?.name || o.orderNumber}
@@ -208,7 +220,7 @@ export default function TrackingScreen() {
                 </Pressable>
               );
             })}
-          </View>
+          </ScrollView>
         ) : null}
 
         <DeliveryMap
@@ -483,9 +495,27 @@ function HandoverSheet({ visible, onClose, assignment, order, stopCount, isLastS
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.xs, paddingBottom: 112 },
+  webTrackingNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: Spacing.sm,
+    borderRadius: Radius.md,
+    backgroundColor: Palette.warningBg,
+    borderWidth: 1,
+    borderColor: Palette.warningBorder,
+  },
+  webTrackingNoticeText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: Palette.warning,
+    flex: 1,
+  },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   stopTabs: { flexDirection: 'row', gap: Spacing.xs, marginBottom: Spacing.sm },
-  stopTab: { flex: 1, minHeight: 52, borderWidth: 1, borderColor: Palette.line, backgroundColor: Palette.white, borderRadius: Radius.md, padding: 10 },
+  stopTab: { minHeight: 52, minWidth: 120, borderWidth: 1, borderColor: Palette.line, backgroundColor: Palette.white, borderRadius: Radius.md, padding: 10 },
   stopTabOn: { borderColor: Palette.action, backgroundColor: Palette.blush },
   stopTabTitle: { fontSize: 13, fontWeight: '600', color: Palette.ink },
   payLine: { marginTop: Spacing.sm, fontSize: 14, fontWeight: '600', color: Palette.muted },

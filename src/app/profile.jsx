@@ -1,9 +1,11 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Linking,
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Switch,
   Text,
@@ -424,6 +426,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
     marginBottom: Spacing.sm,
     marginTop: Spacing.xs,
   },
@@ -583,7 +587,7 @@ const styles = StyleSheet.create({
         right: 0,
         bottom: 0,
         width: '100vw',
-        height: '100vh',
+        height: '100dvh',
         zIndex: 999999,
         cursor: 'default',
       },
@@ -599,6 +603,7 @@ const styles = StyleSheet.create({
   modalCard: {
     width: '100%',
     maxWidth: 380,
+    maxHeight: '90%',
     backgroundColor: Palette.white,
     borderRadius: Radius.xl,
     padding: Spacing.xl,

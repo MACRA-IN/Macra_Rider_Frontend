@@ -40,8 +40,9 @@ export function ResponsiveContainer({
   // Only apply bottom tab bar spacing (72px) on main tab screens where the floating tab bar exists and no fixed footer is present
   const showTabBarPadding = hasTabBar !== undefined ? hasTabBar : (!isStandalone && !footer);
 
-  // Only apply desktop phone-frame styling when viewing on genuine desktop screens (> 500px)
-  const isLargeScreen = width > 500 && Platform.OS === 'web';
+  // On tablet/desktop web, center the workspace cleanly with a fluid max-width instead of a fixed phone frame.
+  const isTabletOrDesktop = width >= 768 && Platform.OS === 'web';
+  const edges = isStandalone ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right'];
 
   const body = scrollable ? (
     <ScrollView
@@ -60,12 +61,12 @@ export function ResponsiveContainer({
   );
 
   return (
-    <SafeAreaView style={[styles.safeArea, style]} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={[styles.safeArea, style]} edges={edges}>
       <KeyboardAvoidingView
         style={styles.keyboardAvoid}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.outerShell, isLargeScreen && styles.desktopOuterShell]}>
-          <View style={[styles.deviceFrame, isLargeScreen && styles.desktopDeviceFrame]}>
+        <View style={[styles.outerShell, isTabletOrDesktop && styles.desktopOuterShell]}>
+          <View style={[styles.deviceFrame, isTabletOrDesktop && styles.desktopDeviceFrame]}>
             {header}
             {body}
             {footer}
@@ -81,7 +82,7 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     backgroundColor: Palette.canvas,
-    ...(Platform.OS === 'web' ? { height: '100vh', maxHeight: '100vh', overflow: 'hidden' } : {}),
+    ...(Platform.OS === 'web' ? { height: '100dvh', maxHeight: '100dvh', overflow: 'hidden' } : {}),
   },
   keyboardAvoid: {
     flex: 1,
@@ -97,28 +98,23 @@ const styles = StyleSheet.create({
   desktopOuterShell: {
     backgroundColor: '#F3F4F6',
     alignItems: 'center',
-    justifyContent: 'center',
   },
   deviceFrame: {
     flex: 1,
     width: '100%',
-    maxWidth: Layout.maxContentWidth,
+    maxWidth: '100%',
     alignSelf: 'center',
     backgroundColor: Palette.canvas,
     minHeight: 0,
     overflow: 'hidden',
   },
   desktopDeviceFrame: {
+    width: '100%',
+    maxWidth: 760,
     height: '100%',
-    maxHeight: 920,
-    borderRadius: 24,
-    overflow: 'hidden',
-    borderWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
     borderColor: Palette.line,
-    shadowColor: '#17191C',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.08,
-    shadowRadius: 24,
   },
   scrollView: {
     flex: 1,
