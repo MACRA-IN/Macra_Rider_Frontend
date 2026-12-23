@@ -222,7 +222,7 @@ export const NotificationService = {
         if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
           new window.Notification(title, {
             body,
-            icon: '/favicon.ico',
+            icon: '/icons/icon-192.png',
             data,
           });
         }

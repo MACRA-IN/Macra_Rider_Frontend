@@ -39,7 +39,7 @@ export const hydrateAuthTokens = async () => {
 const getWebStorage = () => {
   if (typeof window === 'undefined') return null;
   try {
-    return window.sessionStorage || null;
+    return window.localStorage || window.sessionStorage || null;
   } catch {
     return null;
   }
@@ -51,9 +51,22 @@ const getWebStorage = () => {
   try {
     authToken = storage.getItem(TOKEN_KEY) || null;
     refreshTokenValue = storage.getItem(REFRESH_TOKEN_KEY) || null;
-    if (window.localStorage) {
-      window.localStorage.removeItem(TOKEN_KEY);
-      window.localStorage.removeItem(REFRESH_TOKEN_KEY);
+    // One-time migration from legacy sessionStorage if present
+    if (!authToken && window.sessionStorage) {
+      const legacyToken = window.sessionStorage.getItem(TOKEN_KEY);
+      if (legacyToken) {
+        authToken = legacyToken;
+        storage.setItem(TOKEN_KEY, legacyToken);
+        window.sessionStorage.removeItem(TOKEN_KEY);
+      }
+    }
+    if (!refreshTokenValue && window.sessionStorage) {
+      const legacyRefresh = window.sessionStorage.getItem(REFRESH_TOKEN_KEY);
+      if (legacyRefresh) {
+        refreshTokenValue = legacyRefresh;
+        storage.setItem(REFRESH_TOKEN_KEY, legacyRefresh);
+        window.sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+      }
     }
   } catch {}
 })();

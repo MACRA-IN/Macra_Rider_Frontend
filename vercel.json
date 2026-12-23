@@ -5,6 +5,12 @@
   "outputDirectory": "dist",
   "headers": [
     {
+      "source": "/(sw\\.js|sw-extra\\.js|firebase-messaging-sw\\.js|manifest\\.json|offline\\.html)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },

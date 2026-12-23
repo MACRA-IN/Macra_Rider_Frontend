@@ -5,6 +5,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import AppTabs from '@/components/app-tabs';
+import { PwaManager } from '@/components/pwa/PwaManager';
 import { Icon } from '@/components/ui';
 import { Palette } from '@/constants/colors';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
@@ -193,6 +194,7 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <RootNavigator />
+      <PwaManager appName="Macra Rider" />
     </AuthProvider>
   );
 }

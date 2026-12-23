@@ -1,7 +1,7 @@
 /**
- * Cross-platform secure token & session storage for Macra Raider.
+ * Cross-platform secure token & session storage for Macra Rider.
  * - Native (iOS / Android): expo-secure-store (Keychain / Keystore encrypted)
- * - Web: window.sessionStorage (clears on tab close)
+ * - Web: window.localStorage (persists across PWA close/reopen; cleared on logout)
  */
 import { Platform } from 'react-native';
 
@@ -15,10 +15,10 @@ if (Platform.OS !== 'web') {
   }
 }
 
-const getWebSessionStorage = () => {
+const getWebStorage = () => {
   if (typeof window === 'undefined') return null;
   try {
-    return window.sessionStorage || null;
+    return window.localStorage || window.sessionStorage || null;
   } catch {
     return null;
   }
@@ -32,7 +32,7 @@ export async function getSecureItem(key) {
       return null;
     }
   }
-  const storage = getWebSessionStorage();
+  const storage = getWebStorage();
   if (!storage) return null;
   try {
     return storage.getItem(key);
@@ -54,7 +54,7 @@ export async function setSecureItem(key, value) {
       return false;
     }
   }
-  const storage = getWebSessionStorage();
+  const storage = getWebStorage();
   if (!storage) return false;
   try {
     if (value == null || value === '') storage.removeItem(key);
@@ -74,7 +74,7 @@ export async function deleteSecureItem(key) {
       return false;
     }
   }
-  const storage = getWebSessionStorage();
+  const storage = getWebStorage();
   if (!storage) return false;
   try {
     storage.removeItem(key);

@@ -47,8 +47,17 @@ export async function requestFCMToken(vapidKey) {
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') return null;
 
+      let serviceWorkerRegistration;
+      if ('serviceWorker' in navigator) {
+        serviceWorkerRegistration =
+          (await navigator.serviceWorker.getRegistration('/')) ||
+          (await navigator.serviceWorker.register('/sw.js', { scope: '/' }));
+      }
+
+      const resolvedVapidKey = vapidKey || process.env.EXPO_PUBLIC_FIREBASE_VAPID_KEY || undefined;
       const token = await getToken(messaging, {
-        vapidKey: vapidKey || undefined,
+        vapidKey: resolvedVapidKey,
+        serviceWorkerRegistration,
       });
       return token;
     }
