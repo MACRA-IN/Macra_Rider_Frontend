@@ -124,9 +124,9 @@ const styles = StyleSheet.create({
   wordmark: { fontSize: 24, fontWeight: '700', color: Palette.ink, letterSpacing: -0.5, lineHeight: 28 },
   wordmarkSub: { fontSize: 11, fontWeight: '600', color: Palette.muted, letterSpacing: 2.5, textTransform: 'uppercase' },
   iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: Palette.white,
     borderWidth: 1,
     borderColor: Palette.line,

@@ -162,6 +162,18 @@ async function request(endpoint, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const cacheKey = `${method}:${endpoint}`;
 
+  // Hard-block order/delivery/COD mutations while offline (no offline queue)
+  if (
+    method !== 'GET' &&
+    method !== 'HEAD' &&
+    typeof navigator !== 'undefined' &&
+    navigator.onLine === false
+  ) {
+    const err = new Error('You are offline. Reconnect to perform this action.');
+    err.code = 'OFFLINE';
+    throw err;
+  }
+
   if (method === 'GET' && !options.forceRefresh) {
     const cached = getCache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < GET_CACHE_TTL_MS) {

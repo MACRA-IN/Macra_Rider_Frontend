@@ -104,3 +104,26 @@ export function disconnectRiderSocket() {
   socket.disconnect();
   socket = null;
 }
+
+// Reconnect Socket.IO and trigger data refetch when returning to foreground or back online
+let lifecycleWired = false;
+if (typeof window !== 'undefined' && !lifecycleWired) {
+  lifecycleWired = true;
+  const handleResume = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const s = ensureRiderSocket();
+    if (s && !s.connected) {
+      s.connect();
+    }
+    reconnectHandlers.forEach((cb) => {
+      try {
+        cb();
+      } catch {}
+    });
+  };
+  window.addEventListener('online', handleResume);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleResume);
+  }
+}
